@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, LogOut, Upload, ImageIcon, ShieldCheck, MapPin, BadgePercent, KeyRound, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
+import OrdersTab from "@/components/OrdersTab";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -70,6 +71,7 @@ export default function AdminPage() {
       <Tabs defaultValue="products" className="mt-8">
         <TabsList className="bg-[#F3F1EC] rounded-full p-1">
           <TabsTrigger data-testid="tab-products" value="products" className="rounded-full">Produk</TabsTrigger>
+          <TabsTrigger data-testid="tab-orders" value="orders" className="rounded-full">Pesanan</TabsTrigger>
           <TabsTrigger data-testid="tab-categories" value="categories" className="rounded-full">Kategori</TabsTrigger>
           <TabsTrigger data-testid="tab-coupons" value="coupons" className="rounded-full">Kupon</TabsTrigger>
           <TabsTrigger data-testid="tab-slides" value="slides" className="rounded-full">Slider</TabsTrigger>
@@ -78,6 +80,7 @@ export default function AdminPage() {
         </TabsList>
 
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
+        <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
         <TabsContent value="categories" className="mt-6"><CategoriesTab /></TabsContent>
         <TabsContent value="coupons" className="mt-6"><CouponsTab /></TabsContent>
         <TabsContent value="slides" className="mt-6"><SlidesTab /></TabsContent>
