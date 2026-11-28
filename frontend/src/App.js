@@ -11,6 +11,7 @@ import HomePage from "@/pages/HomePage";
 import ShopPage from "@/pages/ShopPage";
 import CartPage from "@/pages/CartPage";
 import DownloadPage from "@/pages/DownloadPage";
+import OrderTrackPage from "@/pages/OrderTrackPage";
 import AdminLoginPage from "@/pages/AdminLoginPage";
 import AdminPage from "@/pages/AdminPage";
 import RecoveryResetPage from "@/pages/RecoveryResetPage";
@@ -27,6 +28,7 @@ function App() {
               <Route path="/shop" element={<ShopPage />} />
               <Route path="/cart" element={<CartPage />} />
               <Route path="/download" element={<DownloadPage />} />
+              <Route path="/cek-pesanan" element={<OrderTrackPage />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/recovery" element={<RecoveryResetPage />} />
               <Route path="/admin" element={<AdminPage />} />
