@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Header, Response, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Header, Response, Query, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,6 +6,7 @@ import os
 import logging
 import uuid
 import secrets
+import time
 import bcrypt
 import jwt
 import requests
@@ -168,6 +169,11 @@ async def startup():
                 "https://images.pexels.com/photos/27088193/pexels-photo-27088193.jpeg"
             ]
         })
+    # Index kode pesanan (harus unik)
+    try:
+        await db.orders.create_index("code", unique=True)
+    except Exception as e:
+        logger.warning(f"Gagal membuat index pesanan: {e}")
     # Init storage (non-blocking)
     try:
         init_storage()
@@ -272,7 +278,11 @@ async def download(path: str):
     if not record:
         raise HTTPException(status_code=404, detail="File tidak ditemukan")
     data, content_type = get_object(path)
-    return Response(content=data, media_type=record.get("content_type") or content_type)
+    return Response(
+        content=data,
+        media_type=record.get("content_type") or content_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 # ============ Products ============
 @api_router.get("/products")
@@ -436,6 +446,157 @@ async def delete_coupon(coupon_id: str, admin = Depends(get_current_admin)):
     res = await db.coupons.delete_one({"id": coupon_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Kupon tidak ditemukan")
+    return {"ok": True}
+
+# ============ Orders (cek pesanan) ============
+ORDER_STATUSES = ["Diterima", "Diproses", "Dikemas", "Dikirim", "Siap diambil", "Selesai", "Dibatalkan"]
+ORDER_METHODS = ("pickup", "delivery")
+ORDER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+class OrderIn(BaseModel):
+    customer_name: str
+    items_summary: str
+    total: float = 0
+    delivery_method: str = "pickup"
+    status: str = "Diterima"
+    note: str = ""
+
+class OrderUpdate(BaseModel):
+    customer_name: Optional[str] = None
+    items_summary: Optional[str] = None
+    total: Optional[float] = None
+    delivery_method: Optional[str] = None
+    status: Optional[str] = None
+    note: Optional[str] = None
+
+def generate_order_code() -> str:
+    return "LL-" + "".join(secrets.choice(ORDER_CODE_ALPHABET) for _ in range(8))
+
+def check_order_status(value: str) -> str:
+    if value not in ORDER_STATUSES:
+        raise HTTPException(status_code=400, detail="Status pesanan tidak valid")
+    return value
+
+# Pembatasan sederhana agar kode pesanan tidak bisa ditebak lewat percobaan massal.
+# Disimpan di memori server, jadi ter-reset kalau server restart.
+_track_hits = {}
+
+def client_ip(request: Request) -> str:
+    cf = request.headers.get("cf-connecting-ip")
+    if cf:
+        return cf.strip()
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+def check_track_limit(ip: str, limit: int = 20, window: int = 600):
+    now = time.time()
+    if len(_track_hits) > 5000:
+        _track_hits.clear()
+    hits = [t for t in _track_hits.get(ip, []) if now - t < window]
+    if len(hits) >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
+        )
+    hits.append(now)
+    _track_hits[ip] = hits
+
+# --- Publik: pembeli cek progres lewat kode ---
+@api_router.get("/orders/track/{code}")
+async def track_order(code: str, request: Request):
+    check_track_limit(client_ip(request))
+    code = code.strip().upper()[:40]
+    order = await db.orders.find_one({"code": code}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Kode pesanan tidak ditemukan")
+    name_parts = (order.get("customer_name") or "").strip().split(" ")
+    return {
+        "code": order["code"],
+        "customer_first_name": name_parts[0] if name_parts else "",
+        "items_summary": order.get("items_summary", ""),
+        "total": order.get("total", 0),
+        "delivery_method": order.get("delivery_method", "pickup"),
+        "status": order.get("status"),
+        "note": order.get("note", ""),
+        "history": [
+            {"status": h.get("status"), "at": h.get("at")}
+            for h in (order.get("history") or [])
+        ],
+        "created_at": order.get("created_at"),
+        "updated_at": order.get("updated_at"),
+    }
+
+# --- Admin: kelola pesanan ---
+@api_router.get("/admin/orders")
+async def admin_list_orders(admin = Depends(get_current_admin)):
+    return await db.orders.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+@api_router.post("/admin/orders")
+async def admin_create_order(payload: OrderIn, admin = Depends(get_current_admin)):
+    name = payload.customer_name.strip()
+    items = payload.items_summary.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Nama pelanggan kosong")
+    if not items:
+        raise HTTPException(status_code=400, detail="Ringkasan barang kosong")
+    status = check_order_status(payload.status)
+    now = datetime.now(timezone.utc).isoformat()
+    code = generate_order_code()
+    while await db.orders.find_one({"code": code}):
+        code = generate_order_code()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "code": code,
+        "customer_name": name,
+        "items_summary": items,
+        "total": float(payload.total),
+        "delivery_method": payload.delivery_method if payload.delivery_method in ORDER_METHODS else "pickup",
+        "status": status,
+        "note": payload.note.strip(),
+        "history": [{"status": status, "at": now}],
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.orders.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.put("/admin/orders/{order_id}")
+async def admin_update_order(order_id: str, payload: OrderUpdate, admin = Depends(get_current_admin)):
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
+    now = datetime.now(timezone.utc).isoformat()
+    update = {"updated_at": now}
+    if payload.customer_name is not None:
+        if not payload.customer_name.strip():
+            raise HTTPException(status_code=400, detail="Nama pelanggan kosong")
+        update["customer_name"] = payload.customer_name.strip()
+    if payload.items_summary is not None:
+        if not payload.items_summary.strip():
+            raise HTTPException(status_code=400, detail="Ringkasan barang kosong")
+        update["items_summary"] = payload.items_summary.strip()
+    if payload.total is not None:
+        update["total"] = float(payload.total)
+    if payload.delivery_method is not None and payload.delivery_method in ORDER_METHODS:
+        update["delivery_method"] = payload.delivery_method
+    if payload.note is not None:
+        update["note"] = payload.note.strip()
+    if payload.status is not None:
+        new_status = check_order_status(payload.status)
+        if new_status != order.get("status"):
+            update["status"] = new_status
+            update["history"] = (order.get("history") or []) + [{"status": new_status, "at": now}]
+    await db.orders.update_one({"id": order_id}, {"$set": update})
+    return await db.orders.find_one({"id": order_id}, {"_id": 0})
+
+@api_router.delete("/admin/orders/{order_id}")
+async def admin_delete_order(order_id: str, admin = Depends(get_current_admin)):
+    res = await db.orders.delete_one({"id": order_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
     return {"ok": True}
 
 # ============ Health ============
