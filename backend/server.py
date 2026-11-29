@@ -98,6 +98,19 @@ class CategoryIn(BaseModel):
 class CouponIn(BaseModel):
     code: str
     discount_percent: float
+    max_discount: float = 0      # batas maksimal potongan (Rp), 0 = tanpa batas
+    min_purchase: float = 0      # minimal belanja (Rp), 0 = tanpa minimal
+    expires_at: str = ""         # berlaku sampai tanggal (YYYY-MM-DD), kosong = tanpa batas waktu
+    usage_limit: int = 0         # kuota pemakaian, 0 = tanpa batas
+    active: bool = True
+
+class CouponUpdate(BaseModel):
+    discount_percent: Optional[float] = None
+    max_discount: Optional[float] = None
+    min_purchase: Optional[float] = None
+    expires_at: Optional[str] = None
+    usage_limit: Optional[int] = None
+    active: Optional[bool] = None
 
 class SlidesIn(BaseModel):
     images: List[str]
@@ -108,6 +121,7 @@ class MapsIn(BaseModel):
 
 class DiscountCheckRequest(BaseModel):
     code: str
+    subtotal: Optional[float] = None
 
 # ============ Helpers ============
 def hash_password(pw: str) -> str:
@@ -402,23 +416,74 @@ async def update_maps(payload: MapsIn, admin = Depends(get_current_admin)):
     return {"embed_url": embed, "link_url": link}
 
 # ============ Discount ============
+WIB = timezone(timedelta(hours=7))
+
+def today_wib() -> str:
+    return datetime.now(WIB).date().isoformat()
+
+async def coupon_used_count(code: str) -> int:
+    # Pemakaian dihitung dari pesanan yang mencantumkan kode ini, kecuali yang dibatalkan.
+    # Dihitung langsung (bukan disimpan), jadi otomatis benar saat pesanan dibatalkan atau dihapus.
+    return await db.orders.count_documents({"coupon_code": code, "status": {"$ne": "Dibatalkan"}})
+
+def coupon_public(coupon: dict) -> dict:
+    return {
+        "code": coupon["code"],
+        "discount_percent": coupon.get("discount_percent", 0),
+        "max_discount": coupon.get("max_discount", 0),
+        "min_purchase": coupon.get("min_purchase", 0),
+        "expires_at": coupon.get("expires_at", ""),
+    }
+
+def rupiah_text(n) -> str:
+    return "Rp " + f"{int(n):,}".replace(",", ".")
+
 @api_router.post("/discounts/validate")
-async def validate_discount(req: DiscountCheckRequest):
+async def validate_discount(req: DiscountCheckRequest, request: Request):
+    check_rate_limit("coupon", client_ip(request), 30, 600)
     code = req.code.strip().upper()
     if not code:
         raise HTTPException(status_code=400, detail="Kode kupon kosong")
     coupon = await db.coupons.find_one({"code": code}, {"_id": 0})
     if not coupon:
         raise HTTPException(status_code=404, detail="Kode kupon tidak valid")
-    return {
-        "code": coupon["code"],
-        "discount_percent": coupon.get("discount_percent", 0),
-    }
+    if coupon.get("active", True) is False:
+        raise HTTPException(status_code=400, detail="Kupon ini sedang tidak aktif")
+    expires = coupon.get("expires_at") or ""
+    if expires and today_wib() > expires:
+        raise HTTPException(status_code=400, detail="Kupon ini sudah kedaluwarsa")
+    limit = int(coupon.get("usage_limit") or 0)
+    if limit > 0 and await coupon_used_count(code) >= limit:
+        raise HTTPException(status_code=400, detail="Kuota kupon ini sudah habis")
+    minimum = float(coupon.get("min_purchase") or 0)
+    if req.subtotal is not None and minimum > 0 and req.subtotal < minimum:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Belanja minimal {rupiah_text(minimum)} untuk memakai kupon ini",
+        )
+    return coupon_public(coupon)
 
 # ============ Coupons (admin) ============
+def check_coupon_fields(percent, max_discount, min_purchase, usage_limit, expires_at):
+    if percent <= 0 or percent > 100:
+        raise HTTPException(status_code=400, detail="Persen diskon harus 1-100")
+    if max_discount < 0:
+        raise HTTPException(status_code=400, detail="Maksimal potongan tidak boleh negatif")
+    if min_purchase < 0:
+        raise HTTPException(status_code=400, detail="Minimal belanja tidak boleh negatif")
+    if usage_limit < 0:
+        raise HTTPException(status_code=400, detail="Kuota pemakaian tidak boleh negatif")
+    if expires_at:
+        try:
+            datetime.strptime(expires_at, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Format tanggal berlaku sampai harus YYYY-MM-DD")
+
 @api_router.get("/coupons")
 async def list_coupons(admin = Depends(get_current_admin)):
-    coupons = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    coupons = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    for c in coupons:
+        c["used_count"] = await coupon_used_count(c["code"])
     return coupons
 
 @api_router.post("/coupons")
@@ -426,8 +491,11 @@ async def create_coupon(payload: CouponIn, admin = Depends(get_current_admin)):
     code = payload.code.strip().upper()
     if not code:
         raise HTTPException(status_code=400, detail="Kode kupon kosong")
-    if payload.discount_percent <= 0 or payload.discount_percent > 100:
-        raise HTTPException(status_code=400, detail="Persen diskon harus 1-100")
+    expires_at = (payload.expires_at or "").strip()
+    check_coupon_fields(
+        payload.discount_percent, payload.max_discount, payload.min_purchase,
+        payload.usage_limit, expires_at,
+    )
     exists = await db.coupons.find_one({"code": code})
     if exists:
         raise HTTPException(status_code=400, detail="Kode kupon sudah ada")
@@ -435,11 +503,43 @@ async def create_coupon(payload: CouponIn, admin = Depends(get_current_admin)):
         "id": str(uuid.uuid4()),
         "code": code,
         "discount_percent": float(payload.discount_percent),
+        "max_discount": float(payload.max_discount),
+        "min_purchase": float(payload.min_purchase),
+        "expires_at": expires_at,
+        "usage_limit": int(payload.usage_limit),
+        "active": bool(payload.active),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.coupons.insert_one(doc)
     doc.pop("_id", None)
+    doc["used_count"] = 0
     return doc
+
+@api_router.put("/coupons/{coupon_id}")
+async def update_coupon(coupon_id: str, payload: CouponUpdate, admin = Depends(get_current_admin)):
+    coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Kupon tidak ditemukan")
+
+    def pick(new, key, default):
+        return new if new is not None else coupon.get(key, default)
+
+    merged = {
+        "discount_percent": float(pick(payload.discount_percent, "discount_percent", 0)),
+        "max_discount": float(pick(payload.max_discount, "max_discount", 0)),
+        "min_purchase": float(pick(payload.min_purchase, "min_purchase", 0)),
+        "expires_at": (pick(payload.expires_at, "expires_at", "") or "").strip(),
+        "usage_limit": int(pick(payload.usage_limit, "usage_limit", 0)),
+        "active": bool(pick(payload.active, "active", True)),
+    }
+    check_coupon_fields(
+        merged["discount_percent"], merged["max_discount"], merged["min_purchase"],
+        merged["usage_limit"], merged["expires_at"],
+    )
+    await db.coupons.update_one({"id": coupon_id}, {"$set": merged})
+    result = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    result["used_count"] = await coupon_used_count(result["code"])
+    return result
 
 @api_router.delete("/coupons/{coupon_id}")
 async def delete_coupon(coupon_id: str, admin = Depends(get_current_admin)):
@@ -460,6 +560,7 @@ class OrderIn(BaseModel):
     delivery_method: str = "pickup"
     status: str = "Diterima"
     note: str = ""
+    coupon_code: str = ""
 
 class OrderUpdate(BaseModel):
     customer_name: Optional[str] = None
@@ -468,6 +569,7 @@ class OrderUpdate(BaseModel):
     delivery_method: Optional[str] = None
     status: Optional[str] = None
     note: Optional[str] = None
+    coupon_code: Optional[str] = None
 
 def generate_order_code() -> str:
     return "LL-" + "".join(secrets.choice(ORDER_CODE_ALPHABET) for _ in range(8))
@@ -479,7 +581,7 @@ def check_order_status(value: str) -> str:
 
 # Pembatasan sederhana agar kode pesanan tidak bisa ditebak lewat percobaan massal.
 # Disimpan di memori server, jadi ter-reset kalau server restart.
-_track_hits = {}
+_rate_hits = {}
 
 def client_ip(request: Request) -> str:
     cf = request.headers.get("cf-connecting-ip")
@@ -490,18 +592,22 @@ def client_ip(request: Request) -> str:
         return fwd.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
 
-def check_track_limit(ip: str, limit: int = 20, window: int = 600):
+def check_rate_limit(bucket: str, ip: str, limit: int, window: int):
     now = time.time()
-    if len(_track_hits) > 5000:
-        _track_hits.clear()
-    hits = [t for t in _track_hits.get(ip, []) if now - t < window]
+    if len(_rate_hits) > 5000:
+        _rate_hits.clear()
+    key = (bucket, ip)
+    hits = [t for t in _rate_hits.get(key, []) if now - t < window]
     if len(hits) >= limit:
         raise HTTPException(
             status_code=429,
             detail="Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
         )
     hits.append(now)
-    _track_hits[ip] = hits
+    _rate_hits[key] = hits
+
+def check_track_limit(ip: str, limit: int = 20, window: int = 600):
+    check_rate_limit("track", ip, limit, window)
 
 # --- Publik: pembeli cek progres lewat kode ---
 @api_router.get("/orders/track/{code}")
@@ -542,6 +648,9 @@ async def admin_create_order(payload: OrderIn, admin = Depends(get_current_admin
     if not items:
         raise HTTPException(status_code=400, detail="Ringkasan barang kosong")
     status = check_order_status(payload.status)
+    coupon_code = (payload.coupon_code or "").strip().upper()
+    if coupon_code and not await db.coupons.find_one({"code": coupon_code}):
+        raise HTTPException(status_code=400, detail="Kode kupon tidak ditemukan")
     now = datetime.now(timezone.utc).isoformat()
     code = generate_order_code()
     while await db.orders.find_one({"code": code}):
@@ -555,6 +664,7 @@ async def admin_create_order(payload: OrderIn, admin = Depends(get_current_admin
         "delivery_method": payload.delivery_method if payload.delivery_method in ORDER_METHODS else "pickup",
         "status": status,
         "note": payload.note.strip(),
+        "coupon_code": coupon_code,
         "history": [{"status": status, "at": now}],
         "created_at": now,
         "updated_at": now,
@@ -584,6 +694,11 @@ async def admin_update_order(order_id: str, payload: OrderUpdate, admin = Depend
         update["delivery_method"] = payload.delivery_method
     if payload.note is not None:
         update["note"] = payload.note.strip()
+    if payload.coupon_code is not None:
+        new_coupon = payload.coupon_code.strip().upper()
+        if new_coupon and not await db.coupons.find_one({"code": new_coupon}):
+            raise HTTPException(status_code=400, detail="Kode kupon tidak ditemukan")
+        update["coupon_code"] = new_coupon
     if payload.status is not None:
         new_status = check_order_status(payload.status)
         if new_status != order.get("status"):
