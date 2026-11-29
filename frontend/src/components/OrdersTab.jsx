@@ -56,6 +56,7 @@ export function buildPayload(form) {
     delivery_method: form.delivery_method === "delivery" ? "delivery" : "pickup",
     status: form.status,
     note: form.note.trim(),
+    coupon_code: (form.coupon_code || "").trim().toUpperCase(),
   };
 }
 
@@ -149,7 +150,12 @@ export function OrdersView({
                 <TableCell>
                   <code className="font-mono font-semibold whitespace-nowrap">{o.code}</code>
                 </TableCell>
-                <TableCell className="font-medium">{o.customer_name}</TableCell>
+                <TableCell className="font-medium">
+                  {o.customer_name}
+                  {o.coupon_code ? (
+                    <div className="text-xs font-normal text-[#4A5568]">Kupon: {o.coupon_code}</div>
+                  ) : null}
+                </TableCell>
                 <TableCell className="max-w-[240px]">
                   <div className="line-clamp-2 whitespace-pre-line text-sm">{o.items_summary}</div>
                 </TableCell>
@@ -221,6 +227,7 @@ export function OrderForm({ initial, onDone }) {
     delivery_method: initial?.delivery_method || "pickup",
     status: initial?.status || "Diterima",
     note: initial?.note || "",
+    coupon_code: initial?.coupon_code || "",
   });
   const [saving, setSaving] = useState(false);
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -309,6 +316,19 @@ export function OrderForm({ initial, onDone }) {
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="col-span-2">
+          <Label>Kode Kupon yang Dipakai (opsional)</Label>
+          <Input
+            data-testid="form-order-coupon"
+            value={form.coupon_code}
+            onChange={(e) => change("coupon_code", e.target.value.toUpperCase())}
+            placeholder="contoh: HEMAT10"
+            className="mt-1"
+          />
+          <p className="mt-1 text-[11px] text-[#4A5568]">
+            Dihitung sebagai satu pemakaian kupon. Kalau pesanan dibatalkan, kuotanya kembali.
+          </p>
         </div>
         <div className="col-span-2">
           <Label>Catatan untuk Pembeli (opsional)</Label>
