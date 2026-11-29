@@ -1,0 +1,500 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { api, formatRupiah, STORE_INFO } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { Plus, Pencil, Trash2, Copy, Check, MessageCircle, Search } from "lucide-react";
+import { toast } from "sonner";
+
+// Harus sama dengan ORDER_STATUSES di backend (server.py)
+const ORDER_STATUSES = ["Diterima", "Diproses", "Dikemas", "Dikirim", "Siap diambil", "Selesai", "Dibatalkan"];
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function errText(err, fallback) {
+  const d = err && err.response && err.response.data ? err.response.data.detail : null;
+  return typeof d === "string" ? d : fallback;
+}
+
+export function filterOrders(orders, status, query) {
+  const q = (query || "").trim().toLowerCase();
+  return orders.filter((o) => {
+    if (status !== "all" && o.status !== status) return false;
+    if (!q) return true;
+    return (
+      (o.code || "").toLowerCase().includes(q) ||
+      (o.customer_name || "").toLowerCase().includes(q)
+    );
+  });
+}
+
+export function buildPayload(form) {
+  return {
+    customer_name: form.customer_name.trim(),
+    items_summary: form.items_summary.trim(),
+    total: parseFloat(form.total) || 0,
+    delivery_method: form.delivery_method === "delivery" ? "delivery" : "pickup",
+    status: form.status,
+    note: form.note.trim(),
+    coupon_code: (form.coupon_code || "").trim().toUpperCase(),
+  };
+}
+
+export function buildCustomerMessage(order, origin) {
+  const link = `${origin}/cek-pesanan?kode=${encodeURIComponent(order.code)}`;
+  return (
+    `Halo ${order.customer_name}! Pesananmu di ${STORE_INFO.name} sudah kami catat.\n\n` +
+    `Kode pesanan: ${order.code}\n` +
+    `Cek progres pesananmu di:\n${link}\n\n` +
+    `Terima kasih sudah berbelanja!`
+  );
+}
+
+// ===== Tampilan daftar (tanpa logika pengambilan data) =====
+export function OrdersView({
+  orders, loading, statusFilter, setStatusFilter, query, setQuery,
+  onAdd, onEdit, onDelete, onShare, onStatusChange,
+}) {
+  const visible = filterOrders(orders, statusFilter, query);
+
+  return (
+    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-heading text-xl font-semibold">Pesanan</h2>
+        <Button
+          data-testid="add-order-btn"
+          onClick={onAdd}
+          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+        >
+          <Plus className="h-4 w-4 mr-1" /> Tambah Pesanan
+        </Button>
+      </div>
+      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+        Setelah pesanan masuk lewat WhatsApp, catat di sini, lalu kirim kode pesanannya ke pembeli.
+        Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan menulis alamat
+        atau nomor telepon di sana.
+      </p>
+
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4A5568]" />
+          <Input
+            data-testid="order-search-input"
+            placeholder="Cari kode atau nama pembeli…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="pl-9 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger data-testid="order-status-filter" className="w-full sm:w-[190px] rounded-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua status</SelectItem>
+            {ORDER_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>{s}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="mt-5 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Kode</TableHead>
+              <TableHead>Pembeli</TableHead>
+              <TableHead>Barang</TableHead>
+              <TableHead>Total</TableHead>
+              <TableHead>Pengambilan</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Diperbarui</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visible.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} className="text-center py-10 text-[#4A5568]">
+                  {loading
+                    ? "Memuat pesanan…"
+                    : orders.length === 0
+                    ? "Belum ada pesanan."
+                    : "Tidak ada pesanan yang cocok."}
+                </TableCell>
+              </TableRow>
+            )}
+            {visible.map((o) => (
+              <TableRow key={o.id} data-testid={`order-row-${o.id}`}>
+                <TableCell>
+                  <code className="font-mono font-semibold whitespace-nowrap">{o.code}</code>
+                </TableCell>
+                <TableCell className="font-medium">
+                  {o.customer_name}
+                  {o.coupon_code ? (
+                    <div className="text-xs font-normal text-[#4A5568]">Kupon: {o.coupon_code}</div>
+                  ) : null}
+                </TableCell>
+                <TableCell className="max-w-[240px]">
+                  <div className="line-clamp-2 whitespace-pre-line text-sm">{o.items_summary}</div>
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {o.total > 0 ? formatRupiah(o.total) : "-"}
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {o.delivery_method === "delivery" ? "Diantar" : "Ambil di toko"}
+                </TableCell>
+                <TableCell>
+                  <Select value={o.status} onValueChange={(v) => onStatusChange(o, v)}>
+                    <SelectTrigger data-testid={`order-status-${o.id}`} className="h-9 w-[150px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ORDER_STATUSES.map((s) => (
+                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-[#4A5568]">
+                  {formatDate(o.updated_at)}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  <Button
+                    data-testid={`share-order-${o.id}`}
+                    size="sm"
+                    variant="ghost"
+                    title="Kirim kode ke pembeli"
+                    onClick={() => onShare(o)}
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    data-testid={`edit-order-${o.id}`}
+                    size="sm"
+                    variant="ghost"
+                    title="Edit"
+                    onClick={() => onEdit(o)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    data-testid={`delete-order-${o.id}`}
+                    size="sm"
+                    variant="ghost"
+                    title="Hapus"
+                    onClick={() => onDelete(o)}
+                  >
+                    <Trash2 className="h-4 w-4 text-brand" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+// ===== Formulir tambah / edit =====
+export function OrderForm({ initial, onDone }) {
+  const [form, setForm] = useState({
+    customer_name: initial?.customer_name || "",
+    items_summary: initial?.items_summary || "",
+    total: initial?.total ?? 0,
+    delivery_method: initial?.delivery_method || "pickup",
+    status: initial?.status || "Diterima",
+    note: initial?.note || "",
+    coupon_code: initial?.coupon_code || "",
+  });
+  const [saving, setSaving] = useState(false);
+  const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    const payload = buildPayload(form);
+    try {
+      if (initial?.id) {
+        const res = await api.put(`/admin/orders/${initial.id}`, payload);
+        toast.success("Pesanan diperbarui");
+        onDone(res.data, false);
+      } else {
+        const res = await api.post("/admin/orders", payload);
+        toast.success("Pesanan dibuat");
+        onDone(res.data, true);
+      }
+    } catch (err) {
+      toast.error(errText(err, "Gagal menyimpan pesanan"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <Label>Nama Pembeli</Label>
+          <Input
+            data-testid="form-order-name"
+            value={form.customer_name}
+            onChange={(e) => change("customer_name", e.target.value)}
+            required
+            className="mt-1"
+          />
+        </div>
+        <div className="col-span-2">
+          <Label>Ringkasan Barang</Label>
+          <Textarea
+            data-testid="form-order-items"
+            rows={4}
+            value={form.items_summary}
+            onChange={(e) => change("items_summary", e.target.value)}
+            placeholder={"1x Panci Susu Fujika\n2x Peeler BMW"}
+            required
+            className="mt-1"
+          />
+          <p className="mt-1 text-[11px] text-[#4A5568]">
+            Tampil ke pembeli. Tulis nama barang dan jumlah saja, jangan alamat atau nomor telepon.
+          </p>
+        </div>
+        <div>
+          <Label>Total (Rp)</Label>
+          <Input
+            data-testid="form-order-total"
+            type="number"
+            min="0"
+            value={form.total}
+            onChange={(e) => change("total", e.target.value)}
+            className="mt-1"
+          />
+        </div>
+        <div>
+          <Label>Pengambilan</Label>
+          <Select value={form.delivery_method} onValueChange={(v) => change("delivery_method", v)}>
+            <SelectTrigger data-testid="form-order-method" className="mt-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pickup">Ambil di toko</SelectItem>
+              <SelectItem value="delivery">Diantar</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="col-span-2">
+          <Label>Status</Label>
+          <Select value={form.status} onValueChange={(v) => change("status", v)}>
+            <SelectTrigger data-testid="form-order-status" className="mt-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ORDER_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="col-span-2">
+          <Label>Kode Kupon yang Dipakai (opsional)</Label>
+          <Input
+            data-testid="form-order-coupon"
+            value={form.coupon_code}
+            onChange={(e) => change("coupon_code", e.target.value.toUpperCase())}
+            placeholder="contoh: HEMAT10"
+            className="mt-1"
+          />
+          <p className="mt-1 text-[11px] text-[#4A5568]">
+            Dihitung sebagai satu pemakaian kupon. Kalau pesanan dibatalkan, kuotanya kembali.
+          </p>
+        </div>
+        <div className="col-span-2">
+          <Label>Catatan untuk Pembeli (opsional)</Label>
+          <Textarea
+            data-testid="form-order-note"
+            rows={2}
+            value={form.note}
+            onChange={(e) => change("note", e.target.value)}
+            placeholder="Contoh: Barang bisa diambil mulai besok pukul 09.00"
+            className="mt-1"
+          />
+        </div>
+      </div>
+      <DialogFooter>
+        <Button
+          data-testid="form-order-submit"
+          type="submit"
+          disabled={saving}
+          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+        >
+          {saving ? "Menyimpan…" : initial ? "Simpan Perubahan" : "Buat Pesanan"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+// ===== Kirim kode ke pembeli =====
+export function ShareDialog({ order, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [order]);
+
+  if (!order) return null;
+  const message = buildCustomerMessage(order, window.location.origin);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      toast.success("Pesan disalin");
+    } catch {
+      toast.error("Gagal menyalin");
+    }
+  };
+
+  return (
+    <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-testid="share-order-dialog" className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Kirim kode ke pembeli</DialogTitle>
+          <DialogDescription>
+            Salin pesan ini lalu kirim lewat WhatsApp ke pembeli.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-4">
+          <div className="text-xs uppercase tracking-widest text-[#4A5568]">Kode pesanan</div>
+          <code data-testid="share-order-code" className="mt-1 block font-mono text-xl font-bold text-[#1A202C]">
+            {order.code}
+          </code>
+        </div>
+        <pre
+          data-testid="share-order-message"
+          className="whitespace-pre-wrap rounded-2xl bg-[#F3F1EC] p-4 font-sans text-sm text-[#1A202C]"
+        >
+          {message}
+        </pre>
+        <DialogFooter className="gap-2 sm:gap-2">
+          <Button type="button" variant="outline" onClick={copy} className="rounded-full">
+            {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
+            {copied ? "Tersalin" : "Salin pesan"}
+          </Button>
+          <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
+            <Button type="button" className="rounded-full bg-wa hover:bg-[#1FAE56] text-white">
+              <MessageCircle className="h-4 w-4 mr-2" /> Kirim lewat WhatsApp
+            </Button>
+          </a>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== Tab Pesanan =====
+export default function OrdersTab() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [shareOrder, setShareOrder] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [query, setQuery] = useState("");
+
+  const load = useCallback(() => {
+    api
+      .get("/admin/orders")
+      .then((r) => setOrders(r.data || []))
+      .catch(() => toast.error("Gagal memuat pesanan"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const changeStatus = async (order, status) => {
+    if (status === order.status) return;
+    if (status === "Dibatalkan" && !window.confirm("Batalkan pesanan ini?")) return;
+    try {
+      await api.put(`/admin/orders/${order.id}`, { status });
+      toast.success(`Status diubah ke ${status}`);
+      load();
+    } catch (err) {
+      toast.error(errText(err, "Gagal mengubah status"));
+    }
+  };
+
+  const remove = async (order) => {
+    if (!window.confirm(`Hapus pesanan ${order.code}?`)) return;
+    try {
+      await api.delete(`/admin/orders/${order.id}`);
+      toast.success("Pesanan dihapus");
+      load();
+    } catch (err) {
+      toast.error(errText(err, "Gagal menghapus pesanan"));
+    }
+  };
+
+  const handleSaved = (saved, isNew) => {
+    setFormOpen(false);
+    setEditing(null);
+    load();
+    if (isNew) setShareOrder(saved);
+  };
+
+  return (
+    <>
+      <OrdersView
+        orders={orders}
+        loading={loading}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        query={query}
+        setQuery={setQuery}
+        onAdd={() => { setEditing(null); setFormOpen(true); }}
+        onEdit={(o) => { setEditing(o); setFormOpen(true); }}
+        onDelete={remove}
+        onShare={setShareOrder}
+        onStatusChange={changeStatus}
+      />
+
+      <Dialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) setEditing(null); }}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit Pesanan" : "Tambah Pesanan"}</DialogTitle>
+            <DialogDescription>
+              Kode pesanan dibuat otomatis setelah disimpan.
+            </DialogDescription>
+          </DialogHeader>
+          <OrderForm key={editing ? editing.id : "baru"} initial={editing} onDone={handleSaved} />
+        </DialogContent>
+      </Dialog>
+
+      <ShareDialog order={shareOrder} onClose={() => setShareOrder(null)} />
+    </>
+  );
+}
