@@ -18,6 +18,7 @@ import {
 import { Plus, Pencil, Trash2, LogOut, Upload, ImageIcon, ShieldCheck, MapPin, BadgePercent, KeyRound, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
+import CouponsManager from "@/components/CouponsManager";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -82,7 +83,7 @@ export default function AdminPage() {
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
         <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
         <TabsContent value="categories" className="mt-6"><CategoriesTab /></TabsContent>
-        <TabsContent value="coupons" className="mt-6"><CouponsTab /></TabsContent>
+        <TabsContent value="coupons" className="mt-6"><CouponsManager /></TabsContent>
         <TabsContent value="slides" className="mt-6"><SlidesTab /></TabsContent>
         <TabsContent value="maps" className="mt-6"><MapsTab /></TabsContent>
         <TabsContent value="settings" className="mt-6"><AccountTab onUsernameChange={setUsername} /></TabsContent>
