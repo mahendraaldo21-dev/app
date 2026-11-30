@@ -19,6 +19,7 @@ import { Plus, Pencil, Trash2, LogOut, Upload, ImageIcon, ShieldCheck, MapPin, B
 import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
+import MembersManager from "@/components/MembersManager";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -78,6 +79,7 @@ export default function AdminPage() {
           <TabsTrigger data-testid="tab-slides" value="slides" className="rounded-full">Slider</TabsTrigger>
           <TabsTrigger data-testid="tab-maps" value="maps" className="rounded-full">Lokasi</TabsTrigger>
           <TabsTrigger data-testid="tab-settings" value="settings" className="rounded-full">Akun</TabsTrigger>
+          <TabsTrigger data-testid="tab-members" value="members" className="rounded-full">Member</TabsTrigger>
         </TabsList>
 
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
@@ -87,6 +89,7 @@ export default function AdminPage() {
         <TabsContent value="slides" className="mt-6"><SlidesTab /></TabsContent>
         <TabsContent value="maps" className="mt-6"><MapsTab /></TabsContent>
         <TabsContent value="settings" className="mt-6"><AccountTab onUsernameChange={setUsername} /></TabsContent>
+        <TabsContent value="members" className="mt-6"><MembersManager /></TabsContent>
       </Tabs>
     </div>
   );
