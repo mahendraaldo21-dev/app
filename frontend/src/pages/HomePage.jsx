@@ -4,7 +4,6 @@ import HeroCarousel from "@/components/HeroCarousel";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, MapPin, Sparkles, ShieldCheck, Truck, Download, LogIn, ClipboardList } from "lucide-react";
 import { STORE_INFO, api } from "@/lib/api";
-import { toast } from "sonner";
 
 export default function HomePage() {
   const [maps, setMaps] = useState({
@@ -68,20 +67,17 @@ export default function HomePage() {
               Download Aplikasi Android
             </Button>
           </Link>
-            <Button
-              data-testid="member-login-btn"
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={() => toast.info("Fitur Login Member akan segera hadir")}
-              className="rounded-full h-12 border-[#E2E8F0] hover:border-[#1A202C]"
-                >
-            <LogIn className="mr-2 h-4 w-4" />
-              Login Member
-            <span className="ml-2 rounded-full bg-[#1E3A8A] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-              Akan segera datang
-  </span>
-</Button>
+            <Link to="/member/login">
+              <Button
+                data-testid="member-login-btn"
+                variant="outline"
+                size="lg"
+                className="rounded-full h-12 border-[#E2E8F0] hover:border-[#1A202C]"
+              >
+                <LogIn className="mr-2 h-4 w-4" />
+                Login Member
+              </Button>
+            </Link>
             </div>
             
 
