@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
 import MembersManager from "@/components/MembersManager";
+import ProductFormV2 from "@/components/ProductFormV2";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -132,7 +133,7 @@ function ProductsTab() {
                 Isi detail barang. Untuk diskon, buat kode kupon universal di tab "Kupon".
               </DialogDescription>
             </DialogHeader>
-            <ProductForm
+            <ProductFormV2
               initial={editing}
               categories={categories}
               onDone={() => { setOpenForm(false); setEditing(null); load(); }}
