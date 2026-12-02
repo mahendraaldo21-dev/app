@@ -81,12 +81,14 @@ class RecoveryResetRequest(BaseModel):
 class ProductVariant(BaseModel):
     name: str
     price: float
+    original_price: float = 0   # harga asli yang dicoret, 0 = tanpa diskon
     stock: int = 0
 
 class ProductIn(BaseModel):
     name: str
     description: str = ""
     price: float
+    original_price: float = 0   # harga asli yang dicoret, 0 = tanpa diskon
     category: str = ""
     image_url: str = ""
     stock: int = 0
@@ -305,6 +307,21 @@ async def download(path: str):
     )
 
 # ============ Products ============
+def check_product_prices(payload: ProductIn):
+    # Harga asli opsional. Kalau diisi, harus lebih besar dari harga jual supaya coretannya masuk akal.
+    if payload.original_price < 0:
+        raise HTTPException(status_code=400, detail="Harga asli tidak boleh negatif")
+    if payload.original_price > 0 and payload.original_price <= payload.price:
+        raise HTTPException(status_code=400, detail="Harga asli harus lebih besar dari harga jual, atau kosongkan")
+    for v in payload.variants:
+        if v.original_price < 0:
+            raise HTTPException(status_code=400, detail=f"Harga asli varian {v.name} tidak boleh negatif")
+        if v.original_price > 0 and v.original_price <= v.price:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Harga asli varian {v.name} harus lebih besar dari harganya, atau kosongkan",
+            )
+
 @api_router.get("/products")
 async def list_products(category: Optional[str] = None):
     q = {}
@@ -322,6 +339,7 @@ async def get_product(product_id: str):
 
 @api_router.post("/products")
 async def create_product(payload: ProductIn, admin = Depends(get_current_admin)):
+    check_product_prices(payload)
     doc = payload.model_dump()
     doc["id"] = str(uuid.uuid4())
     doc["created_at"] = datetime.now(timezone.utc).isoformat()
@@ -331,6 +349,7 @@ async def create_product(payload: ProductIn, admin = Depends(get_current_admin))
 
 @api_router.put("/products/{product_id}")
 async def update_product(product_id: str, payload: ProductIn, admin = Depends(get_current_admin)):
+    check_product_prices(payload)
     update = payload.model_dump()
     res = await db.products.update_one({"id": product_id}, {"$set": update})
     if res.matched_count == 0:
