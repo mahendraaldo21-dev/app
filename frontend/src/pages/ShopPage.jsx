@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, formatRupiah, resolveImageUrl } from "@/lib/api";
 import { useCart } from "@/lib/cart";
+import { getPriceInfo, discountPercent } from "@/lib/pricing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -194,10 +195,7 @@ export default function ShopPage() {
 function ProductCard({ product, onAdd, onBuy }) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   const hasVariants = variants.length > 0;
-  const prices = variants.map((v) => v.price);
-  const minPrice = hasVariants ? Math.min(...prices) : product.price;
-  const maxPrice = hasVariants ? Math.max(...prices) : product.price;
-  const showRange = hasVariants && minPrice !== maxPrice;
+  const info = getPriceInfo(product);
 
   return (
     <div
@@ -221,6 +219,14 @@ function ProductCard({ product, onAdd, onBuy }) {
             {variants.length} {product.variant_label || "varian"}
           </span>
         )}
+        {info.percent > 0 && (
+          <span
+            data-testid={`discount-badge-${product.id}`}
+            className="absolute top-3 right-3 inline-flex items-center bg-[#9B1C1C] text-white text-[10px] font-semibold px-2 py-1 rounded-full"
+          >
+            Diskon {info.percent}%
+          </span>
+        )}
       </div>
       <div className="p-4 flex flex-col flex-1">
         <div className="text-[10px] uppercase tracking-widest text-[#4A5568]">
@@ -234,14 +240,29 @@ function ProductCard({ product, onAdd, onBuy }) {
         <p className="mt-1 text-xs text-[#4A5568]">
           {product.description}
         </p>
-        <div className="mt-3 font-heading text-lg font-bold text-[#1A202C]">
-          {showRange ? (
-            <>
-              {formatRupiah(minPrice)}{" "}
-              <span className="text-sm font-medium text-[#4A5568]">– {formatRupiah(maxPrice)}</span>
-            </>
-          ) : (
-            formatRupiah(minPrice)
+        <div className="mt-3">
+          <div className="font-heading text-lg font-bold text-[#1A202C]">
+            {info.showRange ? (
+              <>
+                {formatRupiah(info.min)}{" "}
+                <span className="text-sm font-medium text-[#4A5568]">– {formatRupiah(info.max)}</span>
+              </>
+            ) : (
+              formatRupiah(info.min)
+            )}
+          </div>
+          {info.percent > 0 && (
+            <div className="mt-0.5 flex items-center gap-2 text-xs">
+              <span
+                data-testid={`original-price-${product.id}`}
+                className="text-[#4A5568] line-through"
+              >
+                {formatRupiah(info.original)}
+              </span>
+              <span className="rounded-full bg-[#FDECEC] px-1.5 py-0.5 font-semibold text-[#9B1C1C]">
+                -{info.percent}%
+              </span>
+            </div>
           )}
         </div>
         <div className="mt-auto pt-3 flex flex-col sm:flex-row gap-2">
@@ -292,6 +313,8 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
     onConfirm(selected);
   };
 
+  const selectedPercent = selected ? discountPercent(selected.original_price, selected.price) : 0;
+
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-testid="variant-picker-dialog" className="max-w-md">
@@ -334,7 +357,15 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
           <div className="mt-4 rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#4A5568]">{label}: <strong className="text-[#1A202C]">{selected.name}</strong></span>
-              <span className="font-heading font-bold text-lg">{formatRupiah(selected.price)}</span>
+              <span className="text-right">
+                <span className="block font-heading font-bold text-lg">{formatRupiah(selected.price)}</span>
+                {selectedPercent > 0 && (
+                  <span data-testid="variant-original-price" className="block text-xs text-[#4A5568]">
+                    <s>{formatRupiah(selected.original_price)}</s>{" "}
+                    <span className="font-semibold text-[#9B1C1C]">-{selectedPercent}%</span>
+                  </span>
+                )}
+              </span>
             </div>
             <div className="mt-1 text-xs text-[#4A5568]">Stok: {selected.stock ?? 0}</div>
           </div>
@@ -344,7 +375,7 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
           <Button
             data-testid="variant-confirm-btn"
             onClick={confirm}
-            className="w-full h-11 rounded-full bg-brand hover:bg-[#C9302C] text-white"
+            className="w-full h-11 rounded-full bg-brand hover:bg-[#172554] text-white"
           >
             {action === "buy" ? "Beli Sekarang" : "Tambah ke Keranjang"}
           </Button>
