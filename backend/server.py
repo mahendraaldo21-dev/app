@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import asyncio
 import logging
 import uuid
 import secrets
@@ -41,26 +42,41 @@ def init_storage():
     if storage_key:
         return storage_key
     resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+    if not resp.ok:
+        logger.error(f"Gagal init penyimpanan: {resp.status_code} {resp.text[:200]}")
     resp.raise_for_status()
     storage_key = resp.json()["storage_key"]
     return storage_key
 
+def reset_storage_key():
+    global storage_key
+    storage_key = None
+
+def storage_request(method: str, path: str, headers=None, **kwargs):
+    # Kunci penyimpanan disimpan di memori server. Kalau server penyimpanan menolaknya
+    # (misalnya sudah kedaluwarsa), minta kunci baru lalu coba sekali lagi.
+    resp = None
+    for attempt in range(2):
+        key = init_storage()
+        all_headers = {"X-Storage-Key": key}
+        all_headers.update(headers or {})
+        resp = requests.request(method, f"{STORAGE_URL}/objects/{path}", headers=all_headers, **kwargs)
+        if resp.status_code in (401, 403) and attempt == 0:
+            logger.warning(f"Kunci penyimpanan ditolak ({resp.status_code}), meminta kunci baru")
+            reset_storage_key()
+            continue
+        break
+    if not resp.ok:
+        logger.error(f"Penyimpanan membalas {resp.status_code} untuk {method} {path}: {resp.text[:200]}")
+    return resp
+
 def put_object(path: str, data: bytes, content_type: str) -> dict:
-    key = init_storage()
-    resp = requests.put(
-        f"{STORAGE_URL}/objects/{path}",
-        headers={"X-Storage-Key": key, "Content-Type": content_type},
-        data=data, timeout=120
-    )
+    resp = storage_request("PUT", path, headers={"Content-Type": content_type}, data=data, timeout=120)
     resp.raise_for_status()
     return resp.json()
 
 def get_object(path: str):
-    key = init_storage()
-    resp = requests.get(
-        f"{STORAGE_URL}/objects/{path}",
-        headers={"X-Storage-Key": key}, timeout=60
-    )
+    resp = storage_request("GET", path, timeout=60)
     resp.raise_for_status()
     return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
 
@@ -281,7 +297,12 @@ async def upload(file: UploadFile = File(...), admin = Depends(get_current_admin
     file_id = str(uuid.uuid4())
     path = f"{APP_NAME}/uploads/{file_id}.{ext}"
     data = await file.read()
-    result = put_object(path, data, file.content_type or "application/octet-stream")
+    try:
+        # Dijalankan di thread terpisah supaya server tidak macet selama menunggu penyimpanan
+        result = await asyncio.to_thread(put_object, path, data, file.content_type or "application/octet-stream")
+    except requests.RequestException as e:
+        logger.error(f"Gagal menyimpan gambar: {e}")
+        raise HTTPException(status_code=502, detail="Penyimpanan gambar sedang bermasalah. Coba lagi nanti.")
     await db.files.insert_one({
         "id": file_id,
         "storage_path": result["path"],
@@ -299,7 +320,11 @@ async def download(path: str):
     record = await db.files.find_one({"storage_path": path, "is_deleted": False})
     if not record:
         raise HTTPException(status_code=404, detail="File tidak ditemukan")
-    data, content_type = get_object(path)
+    try:
+        data, content_type = await asyncio.to_thread(get_object, path)
+    except requests.RequestException as e:
+        logger.error(f"Gagal mengambil gambar {path}: {e}")
+        raise HTTPException(status_code=502, detail="Penyimpanan gambar sedang bermasalah")
     return Response(
         content=data,
         media_type=record.get("content_type") or content_type,
