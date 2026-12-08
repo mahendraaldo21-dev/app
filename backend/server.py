@@ -11,7 +11,9 @@ import time
 import re
 import bcrypt
 import jwt
-import requests
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
@@ -27,58 +29,79 @@ db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ.get('JWT_SECRET', 'secret')
 JWT_ALGO = "HS256"
 APP_NAME = os.environ.get('APP_NAME', 'lawanglimo')
-EMERGENT_KEY = os.environ.get('EMERGENT_LLM_KEY')
-STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+R2_ACCOUNT_ID = os.environ.get('R2_ACCOUNT_ID', '').strip()
+R2_ENDPOINT_URL = (
+    os.environ.get('R2_ENDPOINT_URL', '').strip()
+    or os.environ.get('S3_ENDPOINT_URL', '').strip()
+    or (f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else "")
+)
+R2_ACCESS_KEY_ID = (
+    os.environ.get('R2_ACCESS_KEY_ID', '').strip()
+    or os.environ.get('S3_ACCESS_KEY_ID', '').strip()
+)
+R2_SECRET_ACCESS_KEY = (
+    os.environ.get('R2_SECRET_ACCESS_KEY', '').strip()
+    or os.environ.get('S3_SECRET_ACCESS_KEY', '').strip()
+)
+R2_BUCKET_NAME = (
+    os.environ.get('R2_BUCKET_NAME', '').strip()
+    or os.environ.get('S3_BUCKET_NAME', '').strip()
+)
+R2_REGION = os.environ.get('R2_REGION', 'auto').strip() or 'auto'
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
 
-# ============ Storage ============
-storage_key = None
+# ============ Storage (Cloudflare R2 / S3) ============
+_s3_client = None
+
+
+def get_s3_client():
+    """Return a cached boto3 S3 client configured for Cloudflare R2."""
+    global _s3_client
+    if _s3_client is not None:
+        return _s3_client
+    if not all([R2_ENDPOINT_URL, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME]):
+        raise RuntimeError(
+            "Konfigurasi R2 belum lengkap. Pastikan R2_ENDPOINT_URL (atau R2_ACCOUNT_ID), "
+            "R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, dan R2_BUCKET_NAME sudah diset."
+        )
+    _s3_client = boto3.client(
+        "s3",
+        endpoint_url=R2_ENDPOINT_URL,
+        aws_access_key_id=R2_ACCESS_KEY_ID,
+        aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+        region_name=R2_REGION,
+        config=Config(signature_version="s3v4"),
+    )
+    return _s3_client
+
 
 def init_storage():
-    global storage_key
-    if storage_key:
-        return storage_key
-    resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
-    if not resp.ok:
-        logger.error(f"Gagal init penyimpanan: {resp.status_code} {resp.text[:200]}")
-    resp.raise_for_status()
-    storage_key = resp.json()["storage_key"]
-    return storage_key
+    """Verify Cloudflare R2 bucket access on startup."""
+    s3 = get_s3_client()
+    s3.head_bucket(Bucket=R2_BUCKET_NAME)
+    return True
 
-def reset_storage_key():
-    global storage_key
-    storage_key = None
-
-def storage_request(method: str, path: str, headers=None, **kwargs):
-    # Kunci penyimpanan disimpan di memori server. Kalau server penyimpanan menolaknya
-    # (misalnya sudah kedaluwarsa), minta kunci baru lalu coba sekali lagi.
-    resp = None
-    for attempt in range(2):
-        key = init_storage()
-        all_headers = {"X-Storage-Key": key}
-        all_headers.update(headers or {})
-        resp = requests.request(method, f"{STORAGE_URL}/objects/{path}", headers=all_headers, **kwargs)
-        if resp.status_code in (401, 403) and attempt == 0:
-            logger.warning(f"Kunci penyimpanan ditolak ({resp.status_code}), meminta kunci baru")
-            reset_storage_key()
-            continue
-        break
-    if not resp.ok:
-        logger.error(f"Penyimpanan membalas {resp.status_code} untuk {method} {path}: {resp.text[:200]}")
-    return resp
 
 def put_object(path: str, data: bytes, content_type: str) -> dict:
-    resp = storage_request("PUT", path, headers={"Content-Type": content_type}, data=data, timeout=120)
-    resp.raise_for_status()
-    return resp.json()
+    """Upload object bytes to Cloudflare R2 and return storage metadata."""
+    s3 = get_s3_client()
+    s3.put_object(
+        Bucket=R2_BUCKET_NAME,
+        Key=path,
+        Body=data,
+        ContentType=content_type or "application/octet-stream",
+    )
+    return {"path": path, "size": len(data)}
+
 
 def get_object(path: str):
-    resp = storage_request("GET", path, timeout=60)
-    resp.raise_for_status()
-    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+    """Fetch object bytes and content type from Cloudflare R2."""
+    s3 = get_s3_client()
+    resp = s3.get_object(Bucket=R2_BUCKET_NAME, Key=path)
+    return resp["Body"].read(), resp.get("ContentType", "application/octet-stream")
 
 # ============ Models ============
 class LoginRequest(BaseModel):
@@ -215,9 +238,9 @@ async def startup():
     # Init storage (non-blocking)
     try:
         init_storage()
-        logger.info("Storage initialized")
+        logger.info("Cloudflare R2 storage initialized")
     except Exception as e:
-        logger.warning(f"Storage init failed (will retry): {e}")
+        logger.warning(f"R2 storage init failed (will retry on request): {e}")
 
 # ============ Auth Routes ============
 @api_router.post("/auth/login")
@@ -300,7 +323,7 @@ async def upload(file: UploadFile = File(...), admin = Depends(get_current_admin
     try:
         # Dijalankan di thread terpisah supaya server tidak macet selama menunggu penyimpanan
         result = await asyncio.to_thread(put_object, path, data, file.content_type or "application/octet-stream")
-    except requests.RequestException as e:
+    except (BotoCoreError, ClientError, RuntimeError) as e:
         logger.error(f"Gagal menyimpan gambar: {e}")
         raise HTTPException(status_code=502, detail="Penyimpanan gambar sedang bermasalah. Coba lagi nanti.")
     await db.files.insert_one({
@@ -322,7 +345,14 @@ async def download(path: str):
         raise HTTPException(status_code=404, detail="File tidak ditemukan")
     try:
         data, content_type = await asyncio.to_thread(get_object, path)
-    except requests.RequestException as e:
+    except ClientError as e:
+        error_code = e.response.get("Error", {}).get("Code", "")
+        if error_code in ("NoSuchKey", "404", "NotFound"):
+            logger.warning(f"File tidak ditemukan di R2: {path}")
+            raise HTTPException(status_code=404, detail="File tidak ditemukan di penyimpanan")
+        logger.error(f"Gagal mengambil gambar {path}: {e}")
+        raise HTTPException(status_code=502, detail="Penyimpanan gambar sedang bermasalah")
+    except (BotoCoreError, RuntimeError) as e:
         logger.error(f"Gagal mengambil gambar {path}: {e}")
         raise HTTPException(status_code=502, detail="Penyimpanan gambar sedang bermasalah")
     return Response(
