@@ -11,8 +11,11 @@ import {
   MessageCircle,
   PackageCheck,
   Ticket,
+  X,
 } from "lucide-react";
 import { STORE_INFO, api } from "@/lib/api";
+
+const TIKTOK_URL = "https://www.tiktok.com/@lawanglimo.shop?lang=en";
 
 const STORE_HIGHLIGHTS = [
   {
@@ -37,6 +40,7 @@ export default function HomePage() {
     embed_url: STORE_INFO.maps_embed,
     link_url: STORE_INFO.maps_link,
   });
+  const [showMascot, setShowMascot] = useState(true);
 
   useEffect(() => {
     api
@@ -248,6 +252,40 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Floating TikTok Mascot (HomePage only) */}
+      {showMascot && (
+        <div
+          data-testid="floating-tiktok-mascot"
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 select-none"
+        >
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="close-mascot-btn"
+              onClick={() => setShowMascot(false)}
+              aria-label="Tutup maskot TikTok"
+              className="absolute -top-1 -right-1 z-10 h-6 w-6 rounded-full bg-[#1E3A8A] hover:bg-[#172554] text-white border-2 border-white shadow-sm flex items-center justify-center transition-colors duration-150"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+            <a
+              href={TIKTOK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Kunjungi TikTok Lawanglimo"
+              title="Tonton Lawanglimo the Series di TikTok"
+              className="block w-24 sm:w-28 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.98]"
+            >
+              <img
+                src="/assets/bima-tiktok.png"
+                alt="Lawanglimo the Series di TikTok"
+                className="w-full h-auto drop-shadow-[0_6px_14px_rgba(31,27,22,0.18)]"
+              />
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
