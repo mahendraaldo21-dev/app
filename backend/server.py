@@ -130,6 +130,7 @@ class ProductIn(BaseModel):
     original_price: float = 0   # harga asli yang dicoret, 0 = tanpa diskon
     category: str = ""
     image_url: str = ""
+    image_url_2: str = ""
     stock: int = 0
     variant_label: str = ""
     variants: List[ProductVariant] = []
