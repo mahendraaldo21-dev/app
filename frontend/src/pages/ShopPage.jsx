@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ArrowRight, ImageOff, Search, ShoppingCart } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, ImageOff, Search, ShoppingCart, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 
 const getMinPrice = (p) => {
@@ -23,6 +23,11 @@ const getMinPrice = (p) => {
   const m = Math.min(...prices);
   return Number.isFinite(m) ? m : 0;
 };
+
+const getProductImages = (p) =>
+  [p?.image_url, p?.image_url_2]
+    .map((url) => (typeof url === "string" ? url.trim() : ""))
+    .filter((url, idx, arr) => Boolean(url) && arr.indexOf(url) === idx);
 
 export default function ShopPage() {
   const [products, setProducts] = useState(() => {
@@ -37,6 +42,7 @@ export default function ShopPage() {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState("price-asc");
   const [variantPicker, setVariantPicker] = useState(null);
+  const [zoomState, setZoomState] = useState(null);
   const { addItem } = useCart();
   const navigate = useNavigate();
 
@@ -212,6 +218,7 @@ export default function ShopPage() {
               product={p}
               onAdd={() => handleAdd(p)}
               onBuy={() => handleBuyNow(p)}
+              onZoom={(index) => setZoomState({ product: p, index })}
             />
           ))}
         </div>
@@ -222,6 +229,12 @@ export default function ShopPage() {
         state={variantPicker}
         onClose={() => setVariantPicker(null)}
         onConfirm={onVariantConfirm}
+      />
+
+      {/* Image Zoom Lightbox */}
+      <ImageZoomDialog
+        state={zoomState}
+        onClose={() => setZoomState(null)}
       />
     </div>
   );
@@ -300,31 +313,78 @@ function LazyProductImage({ src, alt }) {
   );
 }
 
-function ProductCard({ product, onAdd, onBuy }) {
+function ProductCard({ product, onAdd, onBuy, onZoom }) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   const hasVariants = variants.length > 0;
   const info = getPriceInfo(product);
+  const images = getProductImages(product);
+  const [imgIndex, setImgIndex] = useState(0);
+  const safeIndex = images.length > 0 ? Math.min(imgIndex, images.length - 1) : 0;
+  const activeImage = images[safeIndex] || "";
 
   return (
     <div
       data-testid={`product-card-${product.id}`}
       className="bg-white rounded-2xl border border-[#1F1B16]/10 hover:border-[#1F1B16]/20 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 overflow-hidden flex flex-col"
     >
-      <div className="relative aspect-square bg-[#F3F1EC] overflow-hidden">
-        <LazyProductImage src={product.image_url} alt={product.name} />
+      <div className="relative aspect-square bg-[#F3F1EC] overflow-hidden group">
+        {activeImage ? (
+          <button
+            type="button"
+            data-testid={`product-image-zoom-trigger-${product.id}`}
+            onClick={() => onZoom(safeIndex)}
+            aria-label={`Perbesar gambar ${product.name}`}
+            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-inset"
+          >
+            <LazyProductImage src={activeImage} alt={product.name} />
+          </button>
+        ) : (
+          <LazyProductImage src="" alt={product.name} />
+        )}
 
         {hasVariants && (
-          <span className="absolute top-3 left-3 inline-flex items-center bg-[#1F1B16]/85 text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums">
+          <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center bg-[#1F1B16]/85 text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums">
             {variants.length} {product.variant_label || "varian"}
           </span>
         )}
         {info.percent > 0 && (
           <span
             data-testid={`discount-badge-${product.id}`}
-            className="absolute top-3 right-3 inline-flex items-center bg-[#9B1C1C] text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums"
+            className="pointer-events-none absolute top-3 right-3 inline-flex items-center bg-[#9B1C1C] text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums"
           >
             Diskon {info.percent}%
           </span>
+        )}
+
+        {activeImage && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#1F1B16]/65 text-white opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-150"
+          >
+            <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </span>
+        )}
+
+        {images.length > 1 && (
+          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-[#1F1B16]/55 px-2 py-1 backdrop-blur-[2px]">
+            {images.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                data-testid={`product-image-dot-${product.id}-${idx}`}
+                aria-label={`Lihat gambar ${idx + 1} ${product.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setImgIndex(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all duration-150 ${
+                  idx === safeIndex
+                    ? "w-4 bg-white"
+                    : "w-1.5 bg-white/55 hover:bg-white/85"
+                }`}
+              />
+            ))}
+          </div>
         )}
       </div>
 
@@ -507,6 +567,159 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
             {action === "buy" ? "Beli Sekarang" : "Tambah ke Keranjang"}
           </Button>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ImageZoomDialog({ state, onClose }) {
+  const images = state ? getProductImages(state.product) : [];
+  const [index, setIndex] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    setIndex(state?.index ?? 0);
+    setZoomed(false);
+  }, [state]);
+
+  useEffect(() => {
+    if (!state || images.length <= 1) return;
+    const onKeyDown = (e) => {
+      if (e.key === "ArrowLeft") {
+        setIndex((i) => (i - 1 + images.length) % images.length);
+        setZoomed(false);
+      } else if (e.key === "ArrowRight") {
+        setIndex((i) => (i + 1) % images.length);
+        setZoomed(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [state, images.length]);
+
+  if (!state || images.length === 0) return null;
+
+  const { product } = state;
+  const safeIndex = Math.min(index, images.length - 1);
+  const currentUrl = resolveImageUrl(images[safeIndex]);
+
+  const prev = () => {
+    setIndex((i) => (i - 1 + images.length) % images.length);
+    setZoomed(false);
+  };
+
+  const next = () => {
+    setIndex((i) => (i + 1) % images.length);
+    setZoomed(false);
+  };
+
+  return (
+    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        data-testid="image-zoom-dialog"
+        className="max-w-3xl w-[95vw] p-4 sm:p-6 rounded-2xl border-[#1F1B16]/10 bg-white text-[#1F1B16]"
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle className="font-heading text-[18px] font-medium text-[#1F1B16] line-clamp-1">
+            {product.name}
+          </DialogTitle>
+          <DialogDescription className="text-[13px] text-[#7B7266]">
+            {product.category || "Katalog Toko Lawanglimo"}
+            {images.length > 1 ? ` · Gambar ${safeIndex + 1} dari ${images.length}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="relative rounded-xl bg-[#F3F1EC] overflow-hidden">
+          <div
+            className={`w-full h-[58vh] sm:h-[65vh] ${
+              zoomed
+                ? "overflow-auto p-3 sm:p-4"
+                : "overflow-hidden flex items-center justify-center p-2 sm:p-4"
+            }`}
+          >
+            <img
+              src={currentUrl}
+              alt={`${product.name} (${safeIndex + 1})`}
+              onClick={() => setZoomed((z) => !z)}
+              className={`rounded-lg select-none transition-all duration-200 ${
+                zoomed
+                  ? "w-[175%] max-w-none h-auto mx-auto cursor-zoom-out"
+                  : "max-h-full max-w-full object-contain cursor-zoom-in"
+              }`}
+            />
+          </div>
+
+          <button
+            type="button"
+            data-testid="zoom-toggle-btn"
+            onClick={() => setZoomed((z) => !z)}
+            aria-label={zoomed ? "Perkecil gambar" : "Perbesar gambar lebih dekat"}
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#1F1B16]/75 hover:bg-[#1F1B16] text-white text-[12px] font-medium px-3 py-1.5 transition-colors"
+          >
+            {zoomed ? (
+              <>
+                <ZoomOut className="h-3.5 w-3.5" />
+                Normal
+              </>
+            ) : (
+              <>
+                <ZoomIn className="h-3.5 w-3.5" />
+                Zoom
+              </>
+            )}
+          </button>
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                data-testid="zoom-prev-btn"
+                onClick={prev}
+                aria-label="Gambar sebelumnya"
+                className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#1F1B16] shadow-sm border border-[#1F1B16]/10 transition-colors"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="zoom-next-btn"
+                onClick={next}
+                aria-label="Gambar berikutnya"
+                className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#1F1B16] shadow-sm border border-[#1F1B16]/10 transition-colors"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          )}
+        </div>
+
+        {images.length > 1 && (
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            {images.map((img, idx) => (
+              <button
+                key={idx}
+                type="button"
+                data-testid={`zoom-thumb-${idx}`}
+                onClick={() => {
+                  setIndex(idx);
+                  setZoomed(false);
+                }}
+                aria-label={`Pilih gambar ${idx + 1}`}
+                className={`w-14 h-14 rounded-lg overflow-hidden border-2 transition-all ${
+                  idx === safeIndex
+                    ? "border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20"
+                    : "border-transparent opacity-65 hover:opacity-100"
+                }`}
+              >
+                <img
+                  src={resolveImageUrl(img)}
+                  alt={`${product.name} thumbnail ${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
