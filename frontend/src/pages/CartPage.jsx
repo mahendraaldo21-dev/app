@@ -1,11 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "@/lib/cart";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
 import { calcDiscount, describeCoupon } from "@/lib/discount";
+import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Minus, Plus, Trash2, MessageCircle, BadgePercent, ShoppingBag, Truck } from "lucide-react";
+import { Minus, Plus, Trash2, MessageCircle, BadgePercent, ShoppingBag, Truck, ImageOff, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
 
 // Baris kupon di ringkasan: potongan, penjelasan kalau belum memenuhi syarat,
@@ -33,13 +34,14 @@ export function DiscountRows({ appliedDiscount, discountInfo, discountAmount }) 
 }
 
 export default function CartPage() {
-  const { items, updateQty, removeItem, subtotal, clearCart } = useCart();
+  const { items, updateQty, removeItem, subtotal, clearCart, syncProducts } = useCart();
   const [discountCode, setDiscountCode] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(null); // aturan kupon dari server
   const [checking, setChecking] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("pickup"); // "pickup" atau "delivery"
   const [customerName, setCustomerName] = useState("");
   const [address, setAddress] = useState("");
+  const [zoomState, setZoomState] = useState(null);
   const [notes, setNotes] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("ll_cart_notes") || "{}");
@@ -47,6 +49,15 @@ export default function CartPage() {
       return {};
     }
   });
+  const hasItems = items.length > 0;
+
+  useEffect(() => {
+    if (!hasItems) return;
+    api
+      .get("/products")
+      .then((r) => syncProducts(r.data || []))
+      .catch(() => {});
+  }, [hasItems, syncProducts]);
   const setNote = (id, value) => {
     setNotes((prev) => {
       const next = { ...prev, [id]: value };
@@ -150,11 +161,10 @@ export default function CartPage() {
               data-testid={`cart-item-${it.id}`}
               className="bg-white rounded-2xl border border-[#E2E8F0] soft-shadow p-4 flex gap-4"
             >
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F3F1EC] flex-shrink-0">
-                {it.image_url ? (
-                  <img src={resolveImageUrl(it.image_url)} alt={it.name} className="w-full h-full object-cover" />
-                ) : null}
-              </div>
+              <CartItemThumb
+                item={it}
+                onZoom={(index) => setZoomState({ product: it, index })}
+              />
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-[#1A202C] line-clamp-1">{it.name}</h3>
                 {it.variant_name && (
@@ -341,6 +351,76 @@ export default function CartPage() {
           </p>
         </div>
       </div>
+
+      <ImageZoomDialog state={zoomState} onClose={() => setZoomState(null)} />
+    </div>
+  );
+}
+
+function CartItemThumb({ item, onZoom }) {
+  const images = getProductImages(item);
+  const [imgIndex, setImgIndex] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const safeIndex = images.length > 0 ? Math.min(imgIndex, images.length - 1) : 0;
+  const activeImage = images[safeIndex] || "";
+  const resolvedSrc = activeImage ? resolveImageUrl(activeImage) : "";
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
+
+  return (
+    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F3F1EC] flex-shrink-0 relative group">
+      {!resolvedSrc || failed ? (
+        <div className="w-full h-full flex items-center justify-center text-[#4A5568]/50">
+          <ImageOff className="h-4 w-4" strokeWidth={1.5} />
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            data-testid={`cart-image-zoom-trigger-${item.id}`}
+            onClick={() => onZoom(safeIndex)}
+            aria-label={`Perbesar gambar ${item.name}`}
+            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-inset"
+          >
+            <img
+              src={resolvedSrc}
+              alt={item.name}
+              onError={() => setFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          </button>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1.5 right-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#1F1B16]/65 text-white opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-150"
+          >
+            <ZoomIn className="h-3 w-3" strokeWidth={1.75} />
+          </span>
+        </>
+      )}
+
+      {images.length > 1 && (
+        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-[#1F1B16]/55 px-1.5 py-0.5 backdrop-blur-[2px]">
+          {images.map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              data-testid={`cart-image-dot-${item.id}-${idx}`}
+              aria-label={`Lihat gambar ${idx + 1} ${item.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setImgIndex(idx);
+              }}
+              className={`h-1 rounded-full transition-all duration-150 ${
+                idx === safeIndex
+                  ? "w-3 bg-white"
+                  : "w-1 bg-white/60 hover:bg-white/90"
+              }`}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
