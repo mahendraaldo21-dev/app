@@ -9,7 +9,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Upload, ImageIcon } from "lucide-react";
+import { Plus, Trash2, Upload, ImageIcon, X } from "lucide-react";
 import { toast } from "sonner";
 
 // Menyusun data yang dikirim ke server dan memeriksanya. Hasilnya { payload } atau { error }.
@@ -38,6 +38,11 @@ export function buildProductPayload(form) {
   if (bad) {
     return { error: `Harga asli varian "${bad.name}" harus lebih besar dari harganya, atau kosongkan.` };
   }
+  const primaryImage = (form.image_url || "").trim();
+  const secondaryImage = (form.image_url_2 || "").trim();
+  const normalizedImage1 = primaryImage || secondaryImage;
+  const normalizedImage2 = primaryImage && secondaryImage !== primaryImage ? secondaryImage : "";
+
   return {
     payload: {
       name: form.name,
@@ -46,13 +51,27 @@ export function buildProductPayload(form) {
       // Produk dengan varian memakai harga asli per varian, jadi harga asli produk dikosongkan
       original_price: cleaned.length > 0 ? 0 : original,
       category: form.category,
-      image_url: form.image_url,
+      image_url: normalizedImage1,
+      image_url_2: normalizedImage2,
       stock: parseInt(form.stock, 10) || 0,
       variant_label: cleaned.length > 0 ? form.variant_label.trim() : "",
       variants: cleaned,
     },
   };
 }
+
+const IMAGE_SLOTS = [
+  {
+    field: "image_url",
+    label: "Gambar 1 (Utama)",
+    testIdInput: "form-product-image-input",
+  },
+  {
+    field: "image_url_2",
+    label: "Gambar 2 (Opsional)",
+    testIdInput: "form-product-image-input-2",
+  },
+];
 
 export default function ProductFormV2({ initial, categories, onDone }) {
   const [form, setForm] = useState({
@@ -62,6 +81,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
     original_price: initial?.original_price > 0 ? initial.original_price : "",
     category: initial?.category || "",
     image_url: initial?.image_url || "",
+    image_url_2: initial?.image_url_2 || "",
     stock: initial?.stock ?? 0,
     variant_label: initial?.variant_label || "",
     variants: Array.isArray(initial?.variants)
@@ -71,8 +91,8 @@ export default function ProductFormV2({ initial, categories, onDone }) {
         }))
       : [],
   });
-  const [uploading, setUploading] = useState(false);
-  const fileRef = useRef(null);
+  const [uploadingField, setUploadingField] = useState(null);
+  const fileRefs = useRef({});
 
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -92,22 +112,23 @@ export default function ProductFormV2({ initial, categories, onDone }) {
   const removeVariant = (i) =>
     setForm((f) => ({ ...f, variants: f.variants.filter((_, idx) => idx !== i) }));
 
-  const upload = async (e) => {
+  const upload = async (field, e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    setUploading(true);
+    setUploadingField(field);
     try {
       const fd = new FormData();
       fd.append("file", file);
       const res = await api.post("/upload", fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      change("image_url", res.data.url);
+      change(field, res.data.url);
       toast.success("Gambar berhasil diunggah");
     } catch (err) {
       toast.error("Gagal mengunggah gambar");
     } finally {
-      setUploading(false);
+      setUploadingField(null);
     }
   };
 
@@ -198,20 +219,65 @@ export default function ProductFormV2({ initial, categories, onDone }) {
           <Textarea data-testid="form-product-description" rows={3} value={form.description} onChange={(e) => change("description", e.target.value)} className="mt-1" />
         </div>
         <div className="col-span-2">
-          <Label>Gambar Produk</Label>
-          <div className="mt-2 flex items-center gap-3">
-            <div className="w-20 h-20 rounded-lg bg-[#F3F1EC] overflow-hidden flex items-center justify-center">
-              {form.image_url ? (
-                <img src={resolveImageUrl(form.image_url)} alt="preview" className="w-full h-full object-cover" />
-              ) : (
-                <ImageIcon className="h-6 w-6 text-[#4A5568]/50" />
-              )}
-            </div>
-            <input ref={fileRef} type="file" accept="image/*" onChange={upload} className="hidden" data-testid="form-product-image-input" />
-            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading} className="rounded-full">
-              <Upload className="h-4 w-4 mr-2" />
-              {uploading ? "Mengunggah…" : "Unggah Gambar"}
-            </Button>
+          <Label>Gambar Produk (Maks. 2 Gambar)</Label>
+          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {IMAGE_SLOTS.map((slot) => {
+              const url = form[slot.field];
+              const isUploading = uploadingField === slot.field;
+              return (
+                <div
+                  key={slot.field}
+                  className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] p-2.5 bg-[#FAF9F6]"
+                >
+                  <div className="w-16 h-16 shrink-0 rounded-lg bg-[#F3F1EC] overflow-hidden flex items-center justify-center">
+                    {url ? (
+                      <img src={resolveImageUrl(url)} alt={slot.label} className="w-full h-full object-cover" />
+                    ) : (
+                      <ImageIcon className="h-5 w-5 text-[#4A5568]/50" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="text-[11px] font-medium text-[#4A5568]">{slot.label}</div>
+                    <input
+                      ref={(el) => {
+                        fileRefs.current[slot.field] = el;
+                      }}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => upload(slot.field, e)}
+                      className="hidden"
+                      data-testid={slot.testIdInput}
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileRefs.current[slot.field]?.click()}
+                        disabled={uploadingField !== null}
+                        className="rounded-full h-8 text-xs"
+                      >
+                        <Upload className="h-3.5 w-3.5 mr-1.5" />
+                        {isUploading ? "Mengunggah…" : url ? "Ganti" : "Unggah"}
+                      </Button>
+                      {url && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => change(slot.field, "")}
+                          disabled={uploadingField !== null}
+                          aria-label={`Hapus ${slot.label}`}
+                          className="rounded-full h-8 w-8 p-0 text-[#4A5568] hover:text-brand"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
