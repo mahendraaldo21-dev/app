@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 const CartContext = createContext(null);
 
@@ -37,7 +37,12 @@ export const CartProvider = ({ children }) => {
       const idx = prev.findIndex((p) => p.id === id);
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], qty: next[idx].qty + qty };
+        next[idx] = {
+          ...next[idx],
+          image_url: product.image_url || "",
+          image_url_2: product.image_url_2 || "",
+          qty: next[idx].qty + qty,
+        };
         return next;
       }
       return [
@@ -49,7 +54,8 @@ export const CartProvider = ({ children }) => {
           variant_name: variantName,
           variant_label: product.variant_label || null,
           price,
-          image_url: product.image_url,
+          image_url: product.image_url || "",
+          image_url_2: product.image_url_2 || "",
           qty,
         },
       ];
@@ -70,12 +76,37 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setItems([]);
 
+  const syncProducts = useCallback((products) => {
+    if (!Array.isArray(products) || products.length === 0) return;
+    const byId = new Map(products.map((p) => [p.id, p]));
+    setItems((prev) => {
+      let changed = false;
+      const next = prev.map((it) => {
+        const pid = it.product_id || String(it.id).split("::")[0];
+        const prod = byId.get(pid);
+        if (!prod) return it;
+        const nextImg1 = prod.image_url || "";
+        const nextImg2 = prod.image_url_2 || "";
+        if ((it.image_url || "") === nextImg1 && (it.image_url_2 || "") === nextImg2) {
+          return it;
+        }
+        changed = true;
+        return {
+          ...it,
+          image_url: nextImg1,
+          image_url_2: nextImg2,
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
   const subtotal = items.reduce((s, p) => s + p.price * p.qty, 0);
   const count = items.reduce((s, p) => s + p.qty, 0);
 
   return (
     <CartContext.Provider
-      value={{ items, addItem, updateQty, removeItem, clearCart, subtotal, count }}
+      value={{ items, addItem, updateQty, removeItem, clearCart, syncProducts, subtotal, count }}
     >
       {children}
     </CartContext.Provider>
