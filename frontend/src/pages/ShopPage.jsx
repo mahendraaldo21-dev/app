@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ArrowRight, ImageOff, Search, ShoppingCart, ZoomIn } from "lucide-react";
+import { ArrowRight, ImageOff, Pin, Search, ShoppingCart, ZoomIn } from "lucide-react";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { toast } from "sonner";
 
@@ -65,13 +65,16 @@ export default function ShopPage() {
       return true;
     });
 
-    if (sortBy === "price-asc") {
-      list.sort((a, b) => getMinPrice(a) - getMinPrice(b));
-    } else if (sortBy === "price-desc") {
-      list.sort((a, b) => getMinPrice(b) - getMinPrice(a));
-    } else if (sortBy === "name-asc") {
-      list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id"));
-    }
+    list.sort((a, b) => {
+      const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
+      if (sortBy === "price-asc") return getMinPrice(a) - getMinPrice(b);
+      if (sortBy === "price-desc") return getMinPrice(b) - getMinPrice(a);
+      if (sortBy === "name-asc") {
+        return String(a.name || "").localeCompare(String(b.name || ""), "id");
+      }
+      return 0;
+    });
     return list;
   }, [products, activeCat, query, sortBy]);
 
@@ -338,10 +341,23 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           <LazyProductImage src="" alt={product.name} />
         )}
 
-        {hasVariants && (
-          <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center bg-[#1F1B16]/85 text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums">
-            {variants.length} {product.variant_label || "varian"}
-          </span>
+        {(product.is_pinned || hasVariants) && (
+          <div className="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-1.5">
+            {product.is_pinned && (
+              <span
+                data-testid={`recommended-badge-${product.id}`}
+                className="inline-flex items-center gap-1 bg-[#1E3A8A] text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] shadow-sm"
+              >
+                <Pin className="h-3 w-3 fill-current" strokeWidth={1.75} />
+                Rekomendasi
+              </span>
+            )}
+            {hasVariants && (
+              <span className="inline-flex items-center bg-[#1F1B16]/85 text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums">
+                {variants.length} {product.variant_label || "varian"}
+              </span>
+            )}
+          </div>
         )}
         {info.percent > 0 && (
           <span

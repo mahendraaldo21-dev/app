@@ -15,7 +15,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Plus, Pencil, Trash2, LogOut, Upload, ImageIcon, ShieldCheck, MapPin, BadgePercent, KeyRound, Copy, Check } from "lucide-react";
+import { Plus, Pencil, Trash2, LogOut, Upload, ImageIcon, ShieldCheck, MapPin, BadgePercent, KeyRound, Copy, Check, Pin } from "lucide-react";
 import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
@@ -116,6 +116,16 @@ function ProductsTab() {
     load();
   };
 
+  const togglePin = async (p) => {
+    try {
+      const res = await api.patch(`/products/${p.id}/pin`, { is_pinned: !p.is_pinned });
+      toast.success(res.data?.is_pinned ? "Produk disematkan (Rekomendasi)" : "Pin produk dilepas");
+      load();
+    } catch {
+      toast.error("Gagal mengubah status pin");
+    }
+  };
+
   return (
     <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
       <div className="flex items-center justify-between">
@@ -166,7 +176,17 @@ function ProductsTab() {
                     {p.image_url ? <img src={resolveImageUrl(p.image_url)} alt={p.name} className="w-full h-full object-cover" /> : null}
                   </div>
                 </TableCell>
-                <TableCell className="font-medium">{p.name}</TableCell>
+                <TableCell className="font-medium">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{p.name}</span>
+                    {p.is_pinned && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E4EBFA] px-2 py-0.5 text-[11px] font-medium text-[#1E3A8A]">
+                        <Pin className="h-3 w-3" />
+                        Rekomendasi
+                      </span>
+                    )}
+                  </div>
+                </TableCell>
                 <TableCell>{p.category || "-"}</TableCell>
                 <TableCell>{formatRupiah(p.price)}</TableCell>
                 <TableCell>{p.stock ?? 0}</TableCell>
@@ -176,6 +196,17 @@ function ProductsTab() {
                     : "-"}
                 </TableCell>
                 <TableCell className="text-right">
+                  <Button
+                    data-testid={`pin-product-${p.id}`}
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => togglePin(p)}
+                    title={p.is_pinned ? "Lepas pin rekomendasi" : "Sematkan di atas (Rekomendasi)"}
+                    aria-label={p.is_pinned ? `Lepas pin ${p.name}` : `Pin ${p.name}`}
+                    className={p.is_pinned ? "text-[#1E3A8A] bg-[#E4EBFA]/70 hover:bg-[#E4EBFA]" : "text-[#4A5568]"}
+                  >
+                    <Pin className={`h-4 w-4 ${p.is_pinned ? "fill-current" : ""}`} />
+                  </Button>
                   <Button
                     data-testid={`edit-product-${p.id}`}
                     size="sm" variant="ghost"
