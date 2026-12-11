@@ -131,9 +131,13 @@ class ProductIn(BaseModel):
     category: str = ""
     image_url: str = ""
     image_url_2: str = ""
+    is_pinned: bool = False
     stock: int = 0
     variant_label: str = ""
     variants: List[ProductVariant] = []
+
+class ProductPinUpdate(BaseModel):
+    is_pinned: Optional[bool] = None
 
 class CategoryIn(BaseModel):
     name: str
@@ -383,7 +387,7 @@ async def list_products(category: Optional[str] = None):
     q = {}
     if category:
         q["category"] = category
-    products = await db.products.find(q, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    products = await db.products.find(q, {"_id": 0}).sort([("is_pinned", -1), ("created_at", -1)]).to_list(1000)
     return products
 
 @api_router.get("/products/{product_id}")
@@ -413,6 +417,20 @@ async def update_product(product_id: str, payload: ProductIn, admin = Depends(ge
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     return doc
 
+@api_router.patch("/products/{product_id}/pin")
+async def toggle_product_pin(
+    product_id: str,
+    payload: Optional[ProductPinUpdate] = None,
+    admin = Depends(get_current_admin),
+):
+    existing = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
+    next_pinned = payload.is_pinned if payload and payload.is_pinned is not None else not bool(existing.get("is_pinned", False))
+    await db.products.update_one({"id": product_id}, {"$set": {"is_pinned": bool(next_pinned)}})
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    return doc
+
 @api_router.delete("/products/{product_id}")
 async def delete_product(product_id: str, admin = Depends(get_current_admin)):
     res = await db.products.delete_one({"id": product_id})
@@ -422,7 +440,7 @@ async def delete_product(product_id: str, admin = Depends(get_current_admin)):
 
 @api_router.get("/admin/products")
 async def admin_list_products(admin = Depends(get_current_admin)):
-    products = await db.products.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    products = await db.products.find({}, {"_id": 0}).sort([("is_pinned", -1), ("created_at", -1)]).to_list(1000)
     return products
 
 # ============ Categories ============
