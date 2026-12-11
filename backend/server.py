@@ -149,6 +149,7 @@ class CouponIn(BaseModel):
     min_purchase: float = 0      # minimal belanja (Rp), 0 = tanpa minimal
     expires_at: str = ""         # berlaku sampai tanggal (YYYY-MM-DD), kosong = tanpa batas waktu
     usage_limit: int = 0         # kuota pemakaian, 0 = tanpa batas
+    reset_daily: bool = False    # True = kuota reset setiap hari (00:00 WIB)
     active: bool = True
 
 class CouponUpdate(BaseModel):
@@ -157,6 +158,7 @@ class CouponUpdate(BaseModel):
     min_purchase: Optional[float] = None
     expires_at: Optional[str] = None
     usage_limit: Optional[int] = None
+    reset_daily: Optional[bool] = None
     active: Optional[bool] = None
 
 class SlidesIn(BaseModel):
@@ -520,10 +522,20 @@ WIB = timezone(timedelta(hours=7))
 def today_wib() -> str:
     return datetime.now(WIB).date().isoformat()
 
-async def coupon_used_count(code: str) -> int:
+def wib_day_utc_bounds() -> tuple[str, str]:
+    start_wib = datetime.now(WIB).replace(hour=0, minute=0, second=0, microsecond=0)
+    start_utc = start_wib.astimezone(timezone.utc).isoformat()
+    end_utc = (start_wib + timedelta(days=1)).astimezone(timezone.utc).isoformat()
+    return start_utc, end_utc
+
+async def coupon_used_count(code: str, reset_daily: bool = False) -> int:
     # Pemakaian dihitung dari pesanan yang mencantumkan kode ini, kecuali yang dibatalkan.
     # Dihitung langsung (bukan disimpan), jadi otomatis benar saat pesanan dibatalkan atau dihapus.
-    return await db.orders.count_documents({"coupon_code": code, "status": {"$ne": "Dibatalkan"}})
+    query = {"coupon_code": code, "status": {"$ne": "Dibatalkan"}}
+    if reset_daily:
+        start_utc, end_utc = wib_day_utc_bounds()
+        query["created_at"] = {"$gte": start_utc, "$lt": end_utc}
+    return await db.orders.count_documents(query)
 
 def coupon_public(coupon: dict) -> dict:
     return {
@@ -552,8 +564,14 @@ async def validate_discount(req: DiscountCheckRequest, request: Request):
     if expires and today_wib() > expires:
         raise HTTPException(status_code=400, detail="Kupon ini sudah kedaluwarsa")
     limit = int(coupon.get("usage_limit") or 0)
-    if limit > 0 and await coupon_used_count(code) >= limit:
-        raise HTTPException(status_code=400, detail="Kuota kupon ini sudah habis")
+    reset_daily = bool(coupon.get("reset_daily", False))
+    if limit > 0 and await coupon_used_count(code, reset_daily=reset_daily) >= limit:
+        detail = (
+            "Kuota kupon hari ini sudah habis. Coba lagi besok!"
+            if reset_daily
+            else "Kuota kupon ini sudah habis"
+        )
+        raise HTTPException(status_code=400, detail=detail)
     minimum = float(coupon.get("min_purchase") or 0)
     if req.subtotal is not None and minimum > 0 and req.subtotal < minimum:
         raise HTTPException(
@@ -582,7 +600,7 @@ def check_coupon_fields(percent, max_discount, min_purchase, usage_limit, expire
 async def list_coupons(admin = Depends(get_current_admin)):
     coupons = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
     for c in coupons:
-        c["used_count"] = await coupon_used_count(c["code"])
+        c["used_count"] = await coupon_used_count(c["code"], reset_daily=bool(c.get("reset_daily", False)))
     return coupons
 
 @api_router.post("/coupons")
@@ -606,6 +624,7 @@ async def create_coupon(payload: CouponIn, admin = Depends(get_current_admin)):
         "min_purchase": float(payload.min_purchase),
         "expires_at": expires_at,
         "usage_limit": int(payload.usage_limit),
+        "reset_daily": bool(payload.reset_daily),
         "active": bool(payload.active),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -629,6 +648,7 @@ async def update_coupon(coupon_id: str, payload: CouponUpdate, admin = Depends(g
         "min_purchase": float(pick(payload.min_purchase, "min_purchase", 0)),
         "expires_at": (pick(payload.expires_at, "expires_at", "") or "").strip(),
         "usage_limit": int(pick(payload.usage_limit, "usage_limit", 0)),
+        "reset_daily": bool(pick(payload.reset_daily, "reset_daily", False)),
         "active": bool(pick(payload.active, "active", True)),
     }
     check_coupon_fields(
@@ -637,7 +657,9 @@ async def update_coupon(coupon_id: str, payload: CouponUpdate, admin = Depends(g
     )
     await db.coupons.update_one({"id": coupon_id}, {"$set": merged})
     result = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
-    result["used_count"] = await coupon_used_count(result["code"])
+    result["used_count"] = await coupon_used_count(
+        result["code"], reset_daily=bool(result.get("reset_daily", False))
+    )
     return result
 
 @api_router.delete("/coupons/{coupon_id}")
