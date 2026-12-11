@@ -9,7 +9,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Upload, ImageIcon, X } from "lucide-react";
+import { Plus, Trash2, Upload, ImageIcon, X, Pin } from "lucide-react";
 import { toast } from "sonner";
 
 // Menyusun data yang dikirim ke server dan memeriksanya. Hasilnya { payload } atau { error }.
@@ -53,6 +53,7 @@ export function buildProductPayload(form) {
       category: form.category,
       image_url: normalizedImage1,
       image_url_2: normalizedImage2,
+      is_pinned: Boolean(form.is_pinned),
       stock: parseInt(form.stock, 10) || 0,
       variant_label: cleaned.length > 0 ? form.variant_label.trim() : "",
       variants: cleaned,
@@ -82,6 +83,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
     category: initial?.category || "",
     image_url: initial?.image_url || "",
     image_url_2: initial?.image_url_2 || "",
+    is_pinned: Boolean(initial?.is_pinned),
     stock: initial?.stock ?? 0,
     variant_label: initial?.variant_label || "",
     variants: Array.isArray(initial?.variants)
@@ -279,6 +281,32 @@ export default function ProductFormV2({ initial, categories, onDone }) {
               );
             })}
           </div>
+        </div>
+
+        {/* Pin / Rekomendasi */}
+        <div className="col-span-2">
+          <label
+            htmlFor="form-product-pinned"
+            className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAF9F6] p-3 cursor-pointer hover:border-[#1E3A8A]/40 transition-colors"
+          >
+            <input
+              id="form-product-pinned"
+              data-testid="form-product-pinned"
+              type="checkbox"
+              checked={Boolean(form.is_pinned)}
+              onChange={(e) => change("is_pinned", e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#1E3A8A] focus:ring-[#1E3A8A]"
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-[#1A202C] inline-flex items-center gap-1.5">
+                <Pin className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                Sematkan di atas (Rekomendasi)
+              </div>
+              <p className="text-[11px] text-[#4A5568] mt-0.5">
+                Produk tampil paling atas di halaman toko dan diberi badge Rekomendasi.
+              </p>
+            </div>
+          </label>
         </div>
 
         {/* Varian */}
