@@ -5,18 +5,22 @@ import { useCart } from "@/lib/cart";
 import { discountPercent, getPriceInfo } from "@/lib/pricing";
 import { applyPageSeo, extractProductId, productPath, SITE_URL } from "@/lib/seo";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
+import { StarDisplay, VerifiedReviewForm } from "@/components/StarRating";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   ChevronRight,
   ImageOff,
   MapPin,
+  MessageSquarePlus,
   Minus,
   Pin,
   Plus,
   Share2,
   ShoppingCart,
+  Star,
   ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,6 +48,10 @@ export default function ProductDetailPage() {
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [qty, setQty] = useState(1);
   const [zoomState, setZoomState] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [ratingAvg, setRatingAvg] = useState(0);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [showReviewForm, setShowReviewForm] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +62,10 @@ export default function ProductDetailPage() {
     setImgIndex(0);
     setSelectedVariant(null);
     setQty(1);
+    setReviews([]);
+    setRatingAvg(Number(cached?.rating_avg) || 0);
+    setReviewCount(Number(cached?.review_count) || 0);
+    setShowReviewForm(false);
 
     if (!productId) {
       setLoading(false);
@@ -79,6 +91,16 @@ export default function ProductDetailPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    api
+      .get(`/products/${encodeURIComponent(productId)}/reviews`)
+      .then((r) => {
+        if (!active) return;
+        setReviews(r.data?.reviews || []);
+        setRatingAvg(Number(r.data?.rating_avg) || 0);
+        setReviewCount(Number(r.data?.review_count) || 0);
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -114,45 +136,68 @@ export default function ProductDetailPage() {
         ? variants.some((v) => (Number(v.stock) || 0) > 0)
         : (Number(product.stock) || 0) > 0;
 
+    const jsonLd = {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: product.name,
+      description: rawDesc || desc,
+      category: product.category || "Alat Rumah Tangga",
+      image: absoluteImages,
+      brand: {
+        "@type": "Brand",
+        name: STORE_INFO.name,
+      },
+      offers: {
+        "@type": "Offer",
+        url: `${SITE_URL}${canonical}`,
+        priceCurrency: "IDR",
+        price: String(priceInfo.min || 0),
+        availability: inStock
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+        seller: {
+          "@type": "LocalBusiness",
+          name: `${STORE_INFO.name} Ambarawa`,
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: "Ambarawa",
+            addressRegion: "Jawa Tengah",
+            addressCountry: "ID",
+          },
+        },
+      },
+    };
+
+    if (reviewCount > 0 && ratingAvg > 0) {
+      jsonLd.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: String(ratingAvg),
+        reviewCount: String(reviewCount),
+      };
+      if (reviews.length > 0) {
+        jsonLd.review = reviews.slice(0, 5).map((rev) => ({
+          "@type": "Review",
+          author: { "@type": "Person", name: rev.reviewer_name || "Pembeli" },
+          reviewRating: {
+            "@type": "Rating",
+            ratingValue: String(rev.rating || 5),
+            bestRating: "5",
+            worstRating: "1",
+          },
+          reviewBody: rev.comment || "",
+        }));
+      }
+    }
+
     return applyPageSeo({
       title: `${product.name} - ${STORE_INFO.name} Ambarawa`,
       description: desc,
       canonicalPath: canonical,
       image: absoluteImages[0] || `${SITE_URL}/assets/logo.png`,
       type: "product",
-      jsonLd: {
-        "@context": "https://schema.org",
-        "@type": "Product",
-        name: product.name,
-        description: rawDesc || desc,
-        category: product.category || "Alat Rumah Tangga",
-        image: absoluteImages,
-        brand: {
-          "@type": "Brand",
-          name: STORE_INFO.name,
-        },
-        offers: {
-          "@type": "Offer",
-          url: `${SITE_URL}${canonical}`,
-          priceCurrency: "IDR",
-          price: String(priceInfo.min || 0),
-          availability: inStock
-            ? "https://schema.org/InStock"
-            : "https://schema.org/OutOfStock",
-          seller: {
-            "@type": "LocalBusiness",
-            name: `${STORE_INFO.name} Ambarawa`,
-            address: {
-              "@type": "PostalAddress",
-              addressLocality: "Ambarawa",
-              addressRegion: "Jawa Tengah",
-              addressCountry: "ID",
-            },
-          },
-        },
-      },
+      jsonLd,
     });
-  }, [product]);
+  }, [product, ratingAvg, reviewCount, reviews]);
 
   if (loading) {
     return (
@@ -353,6 +398,17 @@ export default function ProductDetailPage() {
             {product.name}
           </h1>
 
+          {reviewCount > 0 && (
+            <a
+              href="#ulasan-pembeli"
+              className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-[#5E554A] hover:text-[#1E3A8A] transition-colors"
+            >
+              <Star className="h-4 w-4 text-[#D97706] fill-[#D97706]" />
+              <span className="font-medium text-[#1F1B16]">{ratingAvg}</span>
+              <span>({reviewCount} ulasan)</span>
+            </a>
+          )}
+
           <div className="mt-4">
             <div data-testid="detail-price" className="font-heading text-[26px] font-medium text-[#1F1B16] tabular-nums">
               {showRange ? (
@@ -495,6 +551,105 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Ulasan Pembeli (Khusus Produk Ini) */}
+      <section
+        id="ulasan-pembeli"
+        data-testid="product-reviews-section"
+        className="mt-10 bg-white rounded-2xl border border-[#1F1B16]/10 p-6 sm:p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-heading text-xl sm:text-2xl font-medium text-[#1F1B16]">
+              Ulasan Pembeli
+            </h2>
+            <div className="mt-1 flex items-center gap-2 text-sm text-[#5E554A]">
+              {reviewCount > 0 ? (
+                <>
+                  <StarDisplay rating={ratingAvg} size="md" />
+                  <span className="font-semibold text-[#1F1B16]">{ratingAvg} / 5</span>
+                  <span>· {reviewCount} ulasan untuk produk ini</span>
+                </>
+              ) : (
+                <span>Belum ada ulasan untuk produk ini.</span>
+              )}
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="toggle-review-form-btn"
+            onClick={() => setShowReviewForm((s) => !s)}
+            className="rounded-[10px] border-[#1F1B16]/15 bg-[#FAF9F6] hover:bg-[#F3F1EC] text-[#1F1B16]"
+          >
+            <MessageSquarePlus className="h-4 w-4 mr-2 text-[#1E3A8A]" />
+            {showReviewForm ? "Tutup Form" : "Tulis Ulasan"}
+          </Button>
+        </div>
+
+        {showReviewForm && (
+          <div className="mt-6 rounded-xl border border-[#1F1B16]/10 bg-[#FAF9F6] p-4 sm:p-5">
+            <div className="text-sm font-medium text-[#1F1B16] mb-3">
+              Kirim Ulasan Pembeli Terverifikasi
+            </div>
+            <VerifiedReviewForm
+              productId={product.id}
+              onSuccess={(created) => {
+                setReviews((prev) => {
+                  const next = [created, ...prev];
+                  const nextCount = next.length;
+                  const nextAvg =
+                    Math.round(
+                      (next.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / nextCount) * 10
+                    ) / 10;
+                  setReviewCount(nextCount);
+                  setRatingAvg(nextAvg);
+                  return next;
+                });
+                setShowReviewForm(false);
+              }}
+            />
+          </div>
+        )}
+
+        {reviews.length > 0 && (
+          <div className="mt-6 divide-y divide-[#1F1B16]/10">
+            {reviews.map((rev) => (
+              <div key={rev.id} data-testid={`review-item-${rev.id}`} className="py-4 first:pt-2 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-[14px] text-[#1F1B16]">
+                      {rev.reviewer_name}
+                    </span>
+                    {rev.verified && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[11px] font-medium text-[#1E6B3A]">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Pembeli Terverifikasi
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[12px] text-[#7B7266]">
+                    {rev.created_at
+                      ? new Date(rev.created_at).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : ""}
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <StarDisplay rating={rev.rating} />
+                </div>
+                <p className="mt-2 text-[14px] text-[#4A433B] leading-relaxed whitespace-pre-line">
+                  {rev.comment}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <ImageZoomDialog state={zoomState} onClose={() => setZoomState(null)} />
     </div>

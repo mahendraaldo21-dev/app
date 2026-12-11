@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
 import MembersManager from "@/components/MembersManager";
+import ReviewsManager from "@/components/ReviewsManager";
 import ProductFormV2 from "@/components/ProductFormV2";
 
 export default function AdminPage() {
@@ -75,6 +76,7 @@ export default function AdminPage() {
         <TabsList className="bg-[#F3F1EC] rounded-full p-1">
           <TabsTrigger data-testid="tab-products" value="products" className="rounded-full">Produk</TabsTrigger>
           <TabsTrigger data-testid="tab-orders" value="orders" className="rounded-full">Pesanan</TabsTrigger>
+          <TabsTrigger data-testid="tab-reviews" value="reviews" className="rounded-full">Ulasan</TabsTrigger>
           <TabsTrigger data-testid="tab-categories" value="categories" className="rounded-full">Kategori</TabsTrigger>
           <TabsTrigger data-testid="tab-coupons" value="coupons" className="rounded-full">Kupon</TabsTrigger>
           <TabsTrigger data-testid="tab-slides" value="slides" className="rounded-full">Slider</TabsTrigger>
@@ -85,6 +87,7 @@ export default function AdminPage() {
 
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
         <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
+        <TabsContent value="reviews" className="mt-6"><ReviewsManager /></TabsContent>
         <TabsContent value="categories" className="mt-6"><CategoriesTab /></TabsContent>
         <TabsContent value="coupons" className="mt-6"><CouponsManager /></TabsContent>
         <TabsContent value="slides" className="mt-6"><SlidesTab /></TabsContent>

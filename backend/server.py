@@ -174,6 +174,27 @@ class DiscountCheckRequest(BaseModel):
     code: str
     subtotal: Optional[float] = None
 
+class PublicReviewIn(BaseModel):
+    product_id: str
+    order_code: str
+    reviewer_name: str = ""
+    rating: int
+    comment: str = ""
+
+class AdminReviewIn(BaseModel):
+    product_id: str
+    reviewer_name: str
+    rating: int
+    comment: str = ""
+    verified: bool = True
+    is_visible: bool = True
+
+class AdminReviewUpdate(BaseModel):
+    is_visible: Optional[bool] = None
+    verified: Optional[bool] = None
+    rating: Optional[int] = None
+    comment: Optional[str] = None
+
 # ============ Helpers ============
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
@@ -242,6 +263,7 @@ async def startup():
         await db.orders.create_index("code", unique=True)
         await db.members.create_index("member_id", unique=True)
         await db.members.create_index("referral_code", unique=True)
+        await db.reviews.create_index([("product_id", 1), ("created_at", -1)])
     except Exception as e:
         logger.warning(f"Gagal membuat index: {e}")
     # Init storage (non-blocking)
@@ -386,12 +408,33 @@ def check_product_prices(payload: ProductIn):
                 detail=f"Harga asli varian {v.name} harus lebih besar dari harganya, atau kosongkan",
             )
 
+def extract_product_id(product_id: str) -> str:
+    return product_id.split("--")[-1] if "--" in product_id else product_id
+
+async def product_rating_map(product_ids: List[str]) -> dict:
+    if not product_ids:
+        return {}
+    pipeline = [
+        {"$match": {"product_id": {"$in": product_ids}, "is_visible": True}},
+        {"$group": {"_id": "$product_id", "avg": {"$avg": "$rating"}, "count": {"$sum": 1}}},
+    ]
+    rows = await db.reviews.aggregate(pipeline).to_list(len(product_ids))
+    return {
+        row["_id"]: {"rating_avg": round(float(row["avg"] or 0), 1), "review_count": int(row["count"] or 0)}
+        for row in rows
+    }
+
 @api_router.get("/products")
 async def list_products(category: Optional[str] = None):
     q = {}
     if category:
         q["category"] = category
     products = await db.products.find(q, {"_id": 0}).sort([("is_pinned", -1), ("created_at", -1)]).to_list(1000)
+    ratings = await product_rating_map([p["id"] for p in products if p.get("id")])
+    for p in products:
+        stat = ratings.get(p.get("id"), {})
+        p["rating_avg"] = stat.get("rating_avg", 0)
+        p["review_count"] = stat.get("review_count", 0)
     return products
 
 def product_slug(name: str, product_id: str) -> str:
@@ -400,10 +443,13 @@ def product_slug(name: str, product_id: str) -> str:
 
 @api_router.get("/products/{product_id}")
 async def get_product(product_id: str):
-    pid = product_id.split("--")[-1] if "--" in product_id else product_id
+    pid = extract_product_id(product_id)
     p = await db.products.find_one({"id": pid}, {"_id": 0})
     if not p:
         raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
+    stat = (await product_rating_map([pid])).get(pid, {})
+    p["rating_avg"] = stat.get("rating_avg", 0)
+    p["review_count"] = stat.get("review_count", 0)
     return p
 
 @api_router.post("/products")
@@ -749,6 +795,12 @@ async def track_order(code: str, request: Request):
     if not order:
         raise HTTPException(status_code=404, detail="Kode pesanan tidak ditemukan")
     name_parts = (order.get("customer_name") or "").strip().split(" ")
+    reviewed_product_ids = []
+    if order.get("status") == "Selesai":
+        reviewed_docs = await db.reviews.find(
+            {"order_code": code}, {"_id": 0, "product_id": 1}
+        ).to_list(100)
+        reviewed_product_ids = [r["product_id"] for r in reviewed_docs if r.get("product_id")]
     return {
         "code": order["code"],
         "customer_first_name": name_parts[0] if name_parts else "",
@@ -757,6 +809,7 @@ async def track_order(code: str, request: Request):
         "delivery_method": order.get("delivery_method", "pickup"),
         "status": order.get("status"),
         "note": order.get("note", ""),
+        "reviewed_product_ids": reviewed_product_ids,
         "history": [
             {"status": h.get("status"), "at": h.get("at")}
             for h in (order.get("history") or [])
@@ -1268,6 +1321,154 @@ async def admin_delete_ledger(member_pk: str, entry_id: str, admin = Depends(get
     res = await db.member_ledger.delete_one({"id": entry_id, "member_id": member_pk})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Catatan tidak ditemukan")
+    return {"ok": True}
+
+# ============ Product Reviews ============
+def review_public(r: dict) -> dict:
+    return {
+        "id": r.get("id"),
+        "product_id": r.get("product_id"),
+        "reviewer_name": r.get("reviewer_name", "Pembeli"),
+        "rating": int(r.get("rating") or 5),
+        "comment": r.get("comment", ""),
+        "verified": bool(r.get("verified", False)),
+        "source": r.get("source", "order_code"),
+        "created_at": r.get("created_at", ""),
+    }
+
+def check_review_fields(rating: int, comment: str) -> tuple[int, str]:
+    if rating < 1 or rating > 5:
+        raise HTTPException(status_code=400, detail="Rating harus 1 sampai 5 bintang")
+    text = (comment or "").strip()
+    if len(text) < 3:
+        raise HTTPException(status_code=400, detail="Tulis ulasan minimal 3 karakter")
+    if len(text) > 800:
+        raise HTTPException(status_code=400, detail="Ulasan maksimal 800 karakter")
+    return int(rating), text
+
+@api_router.get("/products/{product_id}/reviews")
+async def list_product_reviews(product_id: str):
+    pid = extract_product_id(product_id)
+    rows = await db.reviews.find(
+        {"product_id": pid, "is_visible": True}, {"_id": 0}
+    ).sort("created_at", -1).to_list(200)
+    public_rows = [review_public(r) for r in rows]
+    count = len(public_rows)
+    avg = round(sum(r["rating"] for r in public_rows) / count, 1) if count else 0
+    return {"reviews": public_rows, "rating_avg": avg, "review_count": count}
+
+@api_router.post("/reviews")
+async def create_public_review(payload: PublicReviewIn, request: Request):
+    check_rate_limit("review", client_ip(request), 15, 600)
+    pid = extract_product_id(payload.product_id.strip())
+    if not pid:
+        raise HTTPException(status_code=400, detail="Produk tidak valid")
+    product = await db.products.find_one({"id": pid}, {"_id": 0, "id": 1, "name": 1})
+    if not product:
+        raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
+
+    order_code = payload.order_code.strip().upper()[:40]
+    if not order_code:
+        raise HTTPException(status_code=400, detail="Masukkan kode pesananmu dulu")
+    order = await db.orders.find_one({"code": order_code}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Kode pesanan tidak ditemukan")
+    if order.get("status") != "Selesai":
+        raise HTTPException(
+            status_code=400,
+            detail="Ulasan hanya bisa dikirim setelah pesanan berstatus Selesai",
+        )
+
+    existing = await db.reviews.find_one({"product_id": pid, "order_code": order_code})
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Kode pesanan ini sudah memberi ulasan untuk produk ini",
+        )
+
+    rating, comment = check_review_fields(payload.rating, payload.comment)
+    first_name = (order.get("customer_name") or "").strip().split(" ")[0] or "Pembeli"
+    reviewer_name = (payload.reviewer_name or "").strip()[:60] or first_name
+
+    doc = {
+        "id": str(uuid.uuid4()),
+        "product_id": pid,
+        "product_name": product.get("name", ""),
+        "reviewer_name": reviewer_name,
+        "rating": rating,
+        "comment": comment,
+        "order_code": order_code,
+        "source": "order_code",
+        "verified": True,
+        "is_visible": True,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.reviews.insert_one(doc)
+    return review_public(doc)
+
+@api_router.get("/admin/reviews")
+async def admin_list_reviews(admin = Depends(get_current_admin)):
+    rows = await db.reviews.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    products = await db.products.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    names = {p["id"]: p.get("name", "") for p in products if p.get("id")}
+    for r in rows:
+        if r.get("product_id") in names:
+            r["product_name"] = names[r["product_id"]]
+    return rows
+
+@api_router.post("/admin/reviews")
+async def admin_create_review(payload: AdminReviewIn, admin = Depends(get_current_admin)):
+    pid = extract_product_id(payload.product_id.strip())
+    product = await db.products.find_one({"id": pid}, {"_id": 0, "id": 1, "name": 1})
+    if not product:
+        raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
+    reviewer_name = payload.reviewer_name.strip()[:60]
+    if not reviewer_name:
+        raise HTTPException(status_code=400, detail="Nama pembeli wajib diisi")
+    rating, comment = check_review_fields(payload.rating, payload.comment)
+
+    doc = {
+        "id": str(uuid.uuid4()),
+        "product_id": pid,
+        "product_name": product.get("name", ""),
+        "reviewer_name": reviewer_name,
+        "rating": rating,
+        "comment": comment,
+        "order_code": "",
+        "source": "admin",
+        "verified": bool(payload.verified),
+        "is_visible": bool(payload.is_visible),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.reviews.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.put("/admin/reviews/{review_id}")
+async def admin_update_review(review_id: str, payload: AdminReviewUpdate, admin = Depends(get_current_admin)):
+    existing = await db.reviews.find_one({"id": review_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Ulasan tidak ditemukan")
+    update = {}
+    if payload.is_visible is not None:
+        update["is_visible"] = bool(payload.is_visible)
+    if payload.verified is not None:
+        update["verified"] = bool(payload.verified)
+    if payload.rating is not None or payload.comment is not None:
+        new_rating = payload.rating if payload.rating is not None else int(existing.get("rating") or 5)
+        new_comment = payload.comment if payload.comment is not None else existing.get("comment", "")
+        r, c = check_review_fields(new_rating, new_comment)
+        update["rating"] = r
+        update["comment"] = c
+    if update:
+        await db.reviews.update_one({"id": review_id}, {"$set": update})
+    return await db.reviews.find_one({"id": review_id}, {"_id": 0})
+
+@api_router.delete("/admin/reviews/{review_id}")
+async def admin_delete_review(review_id: str, admin = Depends(get_current_admin)):
+    res = await db.reviews.delete_one({"id": review_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Ulasan tidak ditemukan")
     return {"ok": True}
 
 # ============ Health & SEO Sitemap ============

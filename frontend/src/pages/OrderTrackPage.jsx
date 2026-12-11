@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { api, formatRupiah, STORE_INFO } from "@/lib/api";
+import { VerifiedReviewForm } from "@/components/StarRating";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, Search, Info } from "lucide-react";
+import { Check, Search, Info, Star } from "lucide-react";
 
 // Urutan tahap berbeda untuk pesanan diantar dan diambil di toko
 const STEPS = {
@@ -71,6 +72,22 @@ export function OrderResult({ order }) {
   const idx = steps.indexOf(order.status);
   const finished = order.status === "Selesai";
   const history = Array.isArray(order.history) ? [...order.history].reverse() : [];
+  const [products, setProducts] = useState([]);
+  const [reviewedIds, setReviewedIds] = useState(() =>
+    Array.isArray(order.reviewed_product_ids) ? order.reviewed_product_ids : []
+  );
+
+  useEffect(() => {
+    setReviewedIds(Array.isArray(order.reviewed_product_ids) ? order.reviewed_product_ids : []);
+  }, [order]);
+
+  useEffect(() => {
+    if (!finished) return;
+    api
+      .get("/products")
+      .then((r) => setProducts(r.data || []))
+      .catch(() => {});
+  }, [finished]);
 
   return (
     <div
@@ -184,6 +201,36 @@ export function OrderResult({ order }) {
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {finished && products.length > 0 ? (
+        <div
+          data-testid="order-review-card"
+          className="mt-8 rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-5"
+        >
+          <div className="flex items-center gap-2 font-heading text-base font-semibold text-[#1A202C]">
+            <Star className="h-4 w-4 text-[#D97706] fill-[#D97706]" />
+            Sudah terima barang? Beri ulasan produk
+          </div>
+          <p className="mt-1 text-xs text-[#4A5568]">
+            Ulasan akan tampil di halaman produk yang kamu pilih dengan badge Pembeli Terverifikasi.
+          </p>
+          <div className="mt-4">
+            <VerifiedReviewForm
+              products={products}
+              reviewedProductIds={reviewedIds}
+              fixedOrderCode={order.code}
+              defaultName={order.customer_first_name || ""}
+              onSuccess={(created) => {
+                if (created?.product_id) {
+                  setReviewedIds((prev) =>
+                    prev.includes(created.product_id) ? prev : [...prev, created.product_id]
+                  );
+                }
+              }}
+            />
+          </div>
         </div>
       ) : null}
 

@@ -13,7 +13,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ArrowRight, ImageOff, Pin, Search, ShoppingCart, ZoomIn } from "lucide-react";
+import { ArrowRight, ImageOff, Pin, Search, ShoppingCart, Star, ZoomIn } from "lucide-react";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { toast } from "sonner";
 
@@ -411,8 +411,18 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
       </div>
 
       <div className="p-4 flex flex-col flex-1">
-        <div className="text-[12px] text-[#7B7266]">
-          {product.category || "Lain-lain"}
+        <div className="flex items-center justify-between gap-2 text-[12px] text-[#7B7266]">
+          <span className="truncate">{product.category || "Lain-lain"}</span>
+          {(Number(product.review_count) || 0) > 0 && (
+            <span
+              data-testid={`card-rating-${product.id}`}
+              className="inline-flex items-center gap-1 shrink-0 font-medium text-[#1F1B16] tabular-nums"
+            >
+              <Star className="h-3 w-3 text-[#D97706] fill-[#D97706]" />
+              {product.rating_avg}
+              <span className="font-normal text-[#7B7266]">({product.review_count})</span>
+            </span>
+          )}
         </div>
 
         <Link
