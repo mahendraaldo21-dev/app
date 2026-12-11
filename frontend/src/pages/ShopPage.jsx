@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ArrowRight, ImageOff, Search, ShoppingCart, ZoomIn } from "lucide-react";
+import { ArrowRight, ImageOff, PackageSearch, Search, ShoppingBag, ShoppingCart, ZoomIn } from "lucide-react";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { toast } from "sonner";
 
@@ -28,12 +28,14 @@ const getMinPrice = (p) => {
 export default function ShopPage() {
   const [products, setProducts] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("products_cache")) || [];
+      const cached = JSON.parse(localStorage.getItem("products_cache"));
+      return Array.isArray(cached) ? cached : [];
     } catch {
       return [];
     }
   });
   const [categories, setCategories] = useState([]);
+  const [catalogStatus, setCatalogStatus] = useState("loading");
   const [activeCat, setActiveCat] = useState("");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState("price-asc");
@@ -46,11 +48,17 @@ export default function ShopPage() {
     api
       .get("/products")
       .then((r) => {
-        const data = r.data || [];
+        if (!Array.isArray(r.data)) throw new Error("Invalid product catalog");
+        const data = r.data;
         setProducts(data);
-        localStorage.setItem("products_cache", JSON.stringify(data));
+        setCatalogStatus("ready");
+        try {
+          localStorage.setItem("products_cache", JSON.stringify(data));
+        } catch {
+          // The live catalog is still usable when browser storage is unavailable.
+        }
       })
-      .catch(() => {});
+      .catch(() => setCatalogStatus("error"));
     api
       .get("/categories")
       .then((r) => setCategories(r.data || []))
@@ -109,46 +117,37 @@ export default function ShopPage() {
   };
 
   return (
-    <div data-testid="shop-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 text-[#1F1B16]">
-      {/* Header & Search/Sort Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+    <div data-testid="shop-page" className="store-wrap store-shop">
+      <section className="store-shop-banner" aria-labelledby="shop-title">
         <div>
-          <div className="text-[13px] font-medium text-[#7B7266]">
-            Katalog Toko Lawanglimo
-          </div>
-          <h1 className="mt-1 font-heading text-[32px] sm:text-[40px] font-medium tracking-[-0.02em] leading-[1.12] text-[#1F1B16]">
-            Pilih barang kebutuhanmu
-          </h1>
+          <p>Toko Lawanglimo, Ambarawa</p>
+          <h1 id="shop-title">Katalog produk</h1>
         </div>
+        <ShoppingBag strokeWidth={0.85} aria-hidden="true" />
+      </section>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7B7266]"
-              strokeWidth={1.5}
-            />
+      <div className="store-shop-toolbar">
+        <div className="store-shop-search">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#52617A]" aria-hidden="true" />
             <Input
               data-testid="search-input"
-              placeholder="Cari produk"
+              type="search"
+              aria-label="Cari produk"
+              placeholder="Cari nama produk"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-9 h-10 rounded-[10px] bg-white border-[#1F1B16]/10 text-[14px] text-[#1F1B16] placeholder:text-[#7B7266] focus-visible:ring-[#1E3A8A]"
+              className="h-11 rounded-lg border-[#D7E0F0] bg-[#F6F8FD] pl-9 text-sm"
             />
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <label
-              htmlFor="sort-select"
-              className="text-[13px] text-[#5E554A] whitespace-nowrap"
-            >
-              Urutkan
-            </label>
+          <div className="flex items-center gap-2">
+            <label htmlFor="sort-select" className="text-xs font-semibold text-[#52617A]">Urutkan</label>
             <select
               id="sort-select"
               data-testid="sort-select"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="h-10 rounded-[10px] border border-[#1F1B16]/10 bg-white px-3 text-[14px] text-[#1F1B16] outline-none focus:border-[#1E3A8A] transition-colors duration-150"
+              className="h-11 min-w-0 grow rounded-lg border border-[#D7E0F0] bg-white px-2 text-sm"
             >
               <option value="price-asc">Termurah ke termahal</option>
               <option value="price-desc">Termahal ke termurah</option>
@@ -156,58 +155,44 @@ export default function ShopPage() {
             </select>
           </div>
         </div>
-      </div>
-
-      {/* Category Filter Bar */}
-      <div className="mt-6 pt-5 border-t border-[#1F1B16]/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div data-testid="category-filter" className="flex flex-wrap gap-2">
-          <button
-            data-testid="filter-all"
-            onClick={() => setActiveCat("")}
-            className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors duration-150 active:scale-[0.98] ${
-              !activeCat
-                ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
-            }`}
-          >
-            Semua
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              data-testid={`filter-${c.name}`}
-              onClick={() => setActiveCat(c.name)}
-              className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors duration-150 active:scale-[0.98] ${
-                activeCat === c.name
-                  ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                  : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
-              }`}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-
-        <div className="text-[13px] text-[#7B7266] tabular-nums shrink-0">
-          {filtered.length} produk
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div data-testid="category-filter" className="store-categories" role="group" aria-label="Kategori produk">
+            <button type="button" data-testid="filter-all" onClick={() => setActiveCat("")} aria-pressed={!activeCat}>Semua</button>
+            {categories.map((c) => (
+              <button
+                type="button"
+                key={c.id}
+                data-testid={`filter-${c.name}`}
+                onClick={() => setActiveCat(c.name)}
+                aria-pressed={activeCat === c.name}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs font-semibold text-[#52617A]" aria-live="polite">
+            {(products.length > 0 || catalogStatus === "ready") && `${filtered.length} produk`}
+          </span>
         </div>
       </div>
 
-      {/* Product Grid */}
+      {catalogStatus === "error" && products.length > 0 && (
+        <p role="status" className="mt-4 rounded-lg bg-[#FFF1D6] p-3 text-sm text-[#654818]">
+          Katalog terbaru belum bisa dimuat. Produk yang pernah dibuka ditampilkan.
+        </p>
+      )}
       {filtered.length === 0 ? (
-        <div
-          data-testid="empty-state"
-          className="mt-12 rounded-2xl border border-dashed border-[#1F1B16]/15 bg-white py-16 px-6 text-center text-[#5E554A]"
-        >
-          <p className="text-[15px] font-medium text-[#1F1B16]">
-            Barang tidak ditemukan
-          </p>
-          <p className="text-[14px] mt-1 text-[#7B7266]">
-            Coba ubah kategori atau kata kunci pencarian
-          </p>
+        <div data-testid="empty-state" role="status" className="mt-6 rounded-2xl border border-dashed border-[#C9D6ED] bg-white px-5 py-12 text-center">
+          <PackageSearch className="mx-auto mb-3 h-8 w-8 text-[#244EBA]" strokeWidth={1.5} aria-hidden="true" />
+          {products.length === 0 && catalogStatus === "loading" ? "Memuat katalog…" :
+            products.length === 0 && catalogStatus === "error" ? "Katalog belum bisa dimuat. Muat ulang halaman untuk mencoba lagi." :
+            <>
+              <p className="font-semibold">Barang tidak ditemukan</p>
+              <p className="mt-1 text-sm text-[#52617A]">Coba ubah kategori atau kata kunci pencarian.</p>
+            </>}
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
           {filtered.map((p) => (
             <ProductCard
               key={p.id}
@@ -321,9 +306,9 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
   return (
     <div
       data-testid={`product-card-${product.id}`}
-      className="bg-white rounded-2xl border border-[#1F1B16]/10 hover:border-[#1F1B16]/20 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 overflow-hidden flex flex-col"
+      className="store-product"
     >
-      <div className="relative aspect-square bg-[#F3F1EC] overflow-hidden group">
+      <div className="store-product-image relative aspect-square bg-[#EDF1F9] overflow-hidden group">
         {activeImage ? (
           <button
             type="button"
@@ -384,12 +369,12 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
         )}
       </div>
 
-      <div className="p-4 flex flex-col flex-1">
-        <div className="text-[12px] text-[#7B7266]">
+      <div className="p-3 sm:p-4 flex flex-col flex-1">
+        <div className="text-[12px] text-[#52617A]">
           {product.category || "Lain-lain"}
         </div>
 
-        <h3 className="mt-1 font-heading text-[15px] font-medium leading-[1.35] line-clamp-2 text-[#1F1B16]">
+        <h3 className="mt-1 font-heading text-[16px] font-semibold leading-tight line-clamp-2">
           {product.name}
         </h3>
 
@@ -400,7 +385,7 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
         )}
 
         <div className="mt-3">
-          <div className="font-heading text-[17px] font-medium text-[#1F1B16] tabular-nums">
+          <div className="font-heading store-product-price tabular-nums">
             {info.showRange ? (
               <>
                 {formatRupiah(info.min)}{" "}
@@ -427,25 +412,25 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           )}
         </div>
 
-        <div className="mt-auto pt-4 flex flex-col sm:flex-row gap-2">
+        <div className="mt-auto pt-3 grid gap-1.5 lg:grid-cols-[1.2fr_.8fr]">
           <Button
             data-testid={`add-cart-btn-${product.id}`}
             onClick={onAdd}
             variant="outline"
             size="sm"
-            className="h-9 rounded-[8px] w-full sm:flex-1 bg-[#F3F1EC] hover:bg-[#EAE6DD] border-[#1F1B16]/10 text-[#1F1B16] text-[13px] font-medium transition-colors duration-150 active:scale-[0.98]"
+            className="store-button store-button-outline min-w-0 w-full"
           >
-            <ShoppingCart className="h-4 w-4 mr-1.5 text-[#5E554A]" strokeWidth={1.5} />
+            <ShoppingCart className="text-[#244EBA]" strokeWidth={1.5} />
             Keranjang
           </Button>
           <Button
             data-testid={`buy-now-btn-${product.id}`}
             onClick={onBuy}
             size="sm"
-            className="h-9 rounded-[8px] w-full sm:flex-1 bg-[#1E3A8A] hover:bg-[#172554] text-white text-[13px] font-medium transition-colors duration-150 active:scale-[0.98]"
+            className="store-button store-button-primary min-w-0 w-full"
           >
             Beli
-            <ArrowRight className="h-4 w-4 ml-1.5" strokeWidth={1.5} />
+            <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         </div>
       </div>
