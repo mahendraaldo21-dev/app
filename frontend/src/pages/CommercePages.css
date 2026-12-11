@@ -73,14 +73,33 @@
 .catalog-results-title h2 { overflow-wrap: anywhere; font-size: 23px; font-weight: 650; }
 .catalog-results-title span { flex-shrink: 0; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 700; }
 .catalog-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
-.catalog-grid .store-product-card { border-radius: 15px; transition: border-color 160ms ease; }
+.catalog-grid .store-product-card { position: relative; border-radius: 15px; transition: border-color 160ms ease; }
 .catalog-product-media { margin: 6px 6px 0; border-radius: 10px; }
 .catalog-card-tags { position: absolute; inset: 7px 7px auto; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
 .catalog-card-tags > span { max-width: 100%; }
 .catalog-card-name { font-size: 18px; font-weight: 650; }
+.catalog-card-detail::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.catalog-card-detail:focus-visible { outline: none; }
+.catalog-card-detail:focus-visible::after { outline: 2px solid hsl(var(--ring)); outline-offset: -3px; }
+.catalog-card-zoom {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  cursor: zoom-in;
+  background: #101c3fe8;
+  color: white;
+}
+.catalog-card-zoom:hover { background: #244988; }
+.catalog-card-zoom:focus-visible { outline-color: #fce0a2; }
 .catalog-card-prices { margin-top: 12px; }
 .catalog-card-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 5px; margin-top: auto; padding-top: 12px; }
-.catalog-card-actions button { min-width: 0; width: 100%; min-height: 40px; padding-inline: 5px; gap: 4px; }
+.catalog-card-actions button { position: relative; z-index: 2; min-width: 0; width: 100%; min-height: 40px; padding-inline: 5px; gap: 4px; }
 .catalog-card-actions button svg { width: 15px; height: 15px; margin: 0; }
 .catalog-empty { min-height: 190px; display: grid; justify-items: center; align-content: center; gap: 13px; padding: 18px; border-radius: 15px; text-align: center; }
 .catalog-empty svg { color: hsl(var(--brand-ink)); }

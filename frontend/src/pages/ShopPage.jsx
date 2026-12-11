@@ -310,20 +310,8 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
       data-testid={`product-card-${product.id}`}
       className="store-product-card bg-card rounded-2xl border border-border hover:border-input shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 overflow-hidden flex flex-col"
     >
-      <div className="catalog-product-media relative aspect-square bg-muted overflow-hidden group">
-        {activeImage ? (
-          <button
-            type="button"
-            data-testid={`product-image-zoom-trigger-${product.id}`}
-            onClick={() => onZoom(safeIndex)}
-            aria-label={`Perbesar gambar ${product.name}`}
-            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          >
-            <LazyProductImage src={activeImage} alt={product.name} />
-          </button>
-        ) : (
-          <LazyProductImage src="" alt={product.name} />
-        )}
+      <div className="catalog-product-media relative aspect-square bg-muted overflow-hidden">
+        <LazyProductImage src={activeImage} alt={product.name} />
 
         {(product.is_pinned || hasVariants || info.percent > 0) && (
           <div className="catalog-card-tags">
@@ -346,26 +334,24 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
         )}
 
         {activeImage && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#1F1B16]/65 text-white opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-150"
-          >
-            <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </span>
+          <button type="button" className="catalog-card-zoom"
+            data-testid={`product-image-zoom-trigger-${product.id}`}
+            aria-label={`Perbesar gambar ${product.name}`}
+            onClick={() => onZoom(safeIndex)}>
+            <ZoomIn className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
         )}
 
         {images.length > 1 && (
-          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-[#1F1B16]/55 px-2 py-1 backdrop-blur-[2px]">
+          <div className="absolute bottom-2.5 left-1/2 z-[2] -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-[#1F1B16]/55 px-2 py-1 backdrop-blur-[2px]">
             {images.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 data-testid={`product-image-dot-${product.id}-${idx}`}
                 aria-label={`Lihat gambar ${idx + 1} ${product.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setImgIndex(idx);
-                }}
+                onClick={() => setImgIndex(idx)}
+                aria-pressed={idx === safeIndex}
                 className={`h-1.5 rounded-full transition-all duration-150 ${
                   idx === safeIndex
                     ? "w-4 bg-white"
@@ -395,7 +381,7 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
         <Link
           to={productPath(product)}
           data-testid={`product-detail-link-${product.id}`}
-          className="group/link block"
+          className="catalog-card-detail group/link block"
         >
           <h3 className="catalog-card-name mt-1 font-heading leading-[1.25] line-clamp-2 text-foreground group-hover/link:text-brand-ink transition-colors">
             {product.name}
