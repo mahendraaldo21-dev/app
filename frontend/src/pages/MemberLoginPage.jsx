@@ -43,18 +43,18 @@ export default function MemberLoginPage() {
   };
 
   return (
-    <div data-testid="member-login-page" className="max-w-md mx-auto px-4 sm:px-6 py-14">
-      <div className="text-xs uppercase tracking-widest text-[#4A5568]">Member</div>
+    <div data-testid="member-login-page" className="max-w-md mx-auto px-4 sm:px-6 py-7 sm:py-12">
+      <div className="text-xs uppercase tracking-widest text-muted-foreground">Member</div>
       <h1 className="mt-1 font-heading text-3xl sm:text-4xl font-semibold tracking-tight">
         Masuk sebagai member
       </h1>
-      <p className="mt-3 leading-relaxed text-[#4A5568]">
+      <p className="mt-3 leading-relaxed text-muted-foreground">
         Lihat kode afiliasi, pesanan yang memakai kodemu, dan komisimu.
       </p>
 
       <form
         onSubmit={submit}
-        className="mt-8 space-y-4 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6"
+        className="mt-8 space-y-4 rounded-3xl border border-border bg-card soft-shadow p-6"
       >
         <div>
           <Label htmlFor="member-id">ID member</Label>
@@ -67,7 +67,7 @@ export default function MemberLoginPage() {
             autoCapitalize="none"
             spellCheck={false}
             required
-            className="mt-1 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="mt-1 rounded-full bg-background border-border"
           />
         </div>
         <div>
@@ -80,7 +80,7 @@ export default function MemberLoginPage() {
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
             required
-            className="mt-1 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="mt-1 rounded-full bg-background border-border"
           />
         </div>
 
@@ -88,7 +88,7 @@ export default function MemberLoginPage() {
           <div
             data-testid="member-login-error"
             role="alert"
-            className="rounded-2xl border border-[#F5C2C2] bg-[#FDECEC] px-4 py-3 text-sm text-[#9B1C1C]"
+            className="rounded-2xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink"
           >
             {error}
           </div>
@@ -98,19 +98,19 @@ export default function MemberLoginPage() {
           data-testid="member-login-submit"
           type="submit"
           disabled={loading}
-          className="h-12 w-full rounded-full bg-brand font-semibold text-white hover:bg-[#172554]"
+          className="h-12 w-full rounded-full bg-brand font-semibold text-white hover:bg-brand-hover"
         >
           {loading ? "Masuk…" : "Masuk"}
         </Button>
       </form>
 
-      <p className="mt-6 text-sm text-[#4A5568]">
+      <p className="mt-6 text-sm text-muted-foreground">
         Belum punya akun member?{" "}
         <a
           href={`https://wa.me/${STORE_INFO.phone_wa}`}
           target="_blank"
           rel="noreferrer"
-          className="font-medium text-brand underline underline-offset-2"
+          className="font-medium text-brand-ink underline underline-offset-2"
         >
           Hubungi kami via WhatsApp
         </a>

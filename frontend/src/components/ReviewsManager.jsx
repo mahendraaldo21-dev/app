@@ -105,38 +105,38 @@ export default function ReviewsManager() {
   });
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <MessageSquareQuote className="h-5 w-5 text-brand" />
+          <MessageSquareQuote className="h-5 w-5 text-brand-ink" />
           <h2 className="font-heading text-xl font-semibold">Ulasan Produk</h2>
         </div>
         <Button
           data-testid="add-review-btn"
           onClick={() => setFormOpen(true)}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           <Plus className="h-4 w-4 mr-1" /> Tambah Ulasan (WA)
         </Button>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
         Ulasan tampil terpisah di halaman masing-masing produk. Bisa masuk otomatis dari pembeli
         yang memakai kode pesanan <strong>Selesai</strong>, atau ditambah manual dari chat WhatsApp.
       </p>
 
       <div className="mt-5 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7B7266]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             data-testid="review-search-input"
             placeholder="Cari produk, nama pembeli, komentar, atau kode pesanan"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="pl-9 rounded-full bg-background border-border"
           />
         </div>
         <Select value={productFilter} onValueChange={setProductFilter}>
-          <SelectTrigger data-testid="review-product-filter" className="w-full sm:w-64 rounded-full bg-[#FAF9F6]">
+          <SelectTrigger data-testid="review-product-filter" className="w-full sm:w-64 rounded-full bg-background">
             <SelectValue placeholder="Semua produk" />
           </SelectTrigger>
           <SelectContent>
@@ -166,7 +166,7 @@ export default function ReviewsManager() {
           <TableBody>
             {visibleRows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-10 text-[#4A5568]">
+                <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                   {loading ? "Memuat ulasan…" : "Belum ada ulasan."}
                 </TableCell>
               </TableRow>
@@ -175,12 +175,12 @@ export default function ReviewsManager() {
               <TableRow key={r.id} data-testid={`admin-review-row-${r.id}`}>
                 <TableCell className="font-medium max-w-[180px]">
                   <div className="line-clamp-2">{r.product_name || r.product_id}</div>
-                  <div className="text-[11px] text-[#7B7266]">{formatDate(r.created_at)}</div>
+                  <div className="text-[11px] text-muted-foreground">{formatDate(r.created_at)}</div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   <div className="font-medium">{r.reviewer_name}</div>
                   {r.verified && (
-                    <div className="inline-flex items-center gap-1 text-[11px] text-[#1E6B3A]">
+                    <div className="inline-flex items-center gap-1 text-[11px] text-success-ink">
                       <CheckCircle2 className="h-3 w-3" /> Terverifikasi
                     </div>
                   )}
@@ -188,10 +188,10 @@ export default function ReviewsManager() {
                 <TableCell className="whitespace-nowrap">
                   <StarDisplay rating={r.rating} />
                 </TableCell>
-                <TableCell className="max-w-xs text-sm text-[#4A5568]">
+                <TableCell className="max-w-xs text-sm text-muted-foreground">
                   <p className="line-clamp-3">{r.comment}</p>
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-xs text-[#4A5568]">
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                   {r.source === "admin" ? (
                     <span>Input Admin (WA)</span>
                   ) : (
@@ -204,8 +204,8 @@ export default function ReviewsManager() {
                   <span
                     className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       r.is_visible
-                        ? "bg-[#E6F4EA] text-[#1E6B3A]"
-                        : "bg-[#F3F1EC] text-[#4A5568]"
+                        ? "bg-success-soft text-success-ink"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {r.is_visible ? "Tampil" : "Disembunyikan"}
@@ -228,7 +228,7 @@ export default function ReviewsManager() {
                     title="Hapus"
                     onClick={() => remove(r)}
                   >
-                    <Trash2 className="h-4 w-4 text-brand" />
+                    <Trash2 className="h-4 w-4 text-brand-ink" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -335,12 +335,12 @@ function AdminReviewForm({ products, onDone }) {
           className="mt-1"
         />
       </div>
-      <label className="flex items-center gap-2 text-sm text-[#4A5568] cursor-pointer">
+      <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
         <input
           type="checkbox"
           checked={verified}
           onChange={(e) => setVerified(e.target.checked)}
-          className="h-4 w-4 rounded border-[#CBD5E1]"
+          className="h-4 w-4 rounded border-border"
         />
         Tandai sebagai Pembeli Terverifikasi
       </label>
@@ -349,7 +349,7 @@ function AdminReviewForm({ products, onDone }) {
           data-testid="admin-review-submit"
           type="submit"
           disabled={saving}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : "Simpan Ulasan"}
         </Button>

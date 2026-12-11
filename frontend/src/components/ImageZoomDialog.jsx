@@ -61,19 +61,19 @@ export default function ImageZoomDialog({ state, onClose }) {
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         data-testid="image-zoom-dialog"
-        className="max-w-3xl w-[95vw] p-4 sm:p-6 rounded-2xl border-[#1F1B16]/10 bg-white text-[#1F1B16]"
+        className="max-w-3xl w-[95vw] p-4 sm:p-6 rounded-2xl border-border bg-card text-foreground"
       >
         <DialogHeader className="pr-8">
-          <DialogTitle className="font-heading text-[18px] font-medium text-[#1F1B16] line-clamp-1">
+          <DialogTitle className="font-heading text-[18px] font-medium text-foreground line-clamp-1">
             {product.name}
           </DialogTitle>
-          <DialogDescription className="text-[13px] text-[#7B7266]">
+          <DialogDescription className="text-[13px] text-muted-foreground">
             {product.category || "Katalog Toko Lawanglimo"}
             {images.length > 1 ? ` · Gambar ${safeIndex + 1} dari ${images.length}` : ""}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="relative rounded-xl bg-[#F3F1EC] overflow-hidden">
+        <div className="relative rounded-xl bg-muted overflow-hidden">
           <div
             className={`w-full h-[58vh] sm:h-[65vh] ${
               zoomed
@@ -98,7 +98,7 @@ export default function ImageZoomDialog({ state, onClose }) {
             data-testid="zoom-toggle-btn"
             onClick={() => setZoomed((z) => !z)}
             aria-label={zoomed ? "Perkecil gambar" : "Perbesar gambar lebih dekat"}
-            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#1F1B16]/75 hover:bg-[#1F1B16] text-white text-[12px] font-medium px-3 py-1.5 transition-colors"
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#1F1B16]/75 hover:bg-strong text-white text-[12px] font-medium px-3 py-1.5 transition-colors"
           >
             {zoomed ? (
               <>
@@ -120,7 +120,7 @@ export default function ImageZoomDialog({ state, onClose }) {
                 data-testid="zoom-prev-btn"
                 onClick={prev}
                 aria-label="Gambar sebelumnya"
-                className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#1F1B16] shadow-sm border border-[#1F1B16]/10 transition-colors"
+                className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-card hover:bg-accent text-foreground shadow-sm border border-border transition-colors"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -129,7 +129,7 @@ export default function ImageZoomDialog({ state, onClose }) {
                 data-testid="zoom-next-btn"
                 onClick={next}
                 aria-label="Gambar berikutnya"
-                className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#1F1B16] shadow-sm border border-[#1F1B16]/10 transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-full bg-card hover:bg-accent text-foreground shadow-sm border border-border transition-colors"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -151,7 +151,7 @@ export default function ImageZoomDialog({ state, onClose }) {
                 aria-label={`Pilih gambar ${idx + 1}`}
                 className={`w-14 h-14 rounded-lg overflow-hidden border-2 transition-all ${
                   idx === safeIndex
-                    ? "border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20"
+                    ? "border-ring ring-2 ring-ring/20"
                     : "border-transparent opacity-65 hover:opacity-100"
                 }`}
               >

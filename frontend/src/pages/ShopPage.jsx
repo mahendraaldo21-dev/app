@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import "./CommercePages.css";
 import { Link, useNavigate } from "react-router-dom";
 import { api, formatRupiah, resolveImageUrl } from "@/lib/api";
 import { useCart } from "@/lib/cart";
@@ -13,7 +14,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ArrowRight, ImageOff, Pin, Search, ShoppingCart, Star, ZoomIn } from "lucide-react";
+import { ArrowRight, ImageOff, LayoutGrid, PackageSearch, Pin, Search, ShoppingBag, ShoppingCart, Star, ZoomIn } from "lucide-react";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { toast } from "sonner";
 
@@ -29,12 +30,14 @@ const getMinPrice = (p) => {
 export default function ShopPage() {
   const [products, setProducts] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("products_cache")) || [];
+      const cached = JSON.parse(localStorage.getItem("products_cache"));
+      return Array.isArray(cached) ? cached : [];
     } catch {
       return [];
     }
   });
   const [categories, setCategories] = useState([]);
+  const [catalogStatus, setCatalogStatus] = useState("loading");
   const [activeCat, setActiveCat] = useState("");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState("price-asc");
@@ -56,14 +59,19 @@ export default function ShopPage() {
     api
       .get("/products")
       .then((r) => {
-        const data = r.data || [];
-        setProducts(data);
-        localStorage.setItem("products_cache", JSON.stringify(data));
+        if (!Array.isArray(r.data)) throw new Error("Invalid product catalog");
+        setProducts(r.data);
+        setCatalogStatus("ready");
+        try {
+          localStorage.setItem("products_cache", JSON.stringify(r.data));
+        } catch {
+          // The catalog still works without browser storage.
+        }
       })
-      .catch(() => {});
+      .catch(() => setCatalogStatus("error"));
     api
       .get("/categories")
-      .then((r) => setCategories(r.data || []))
+      .then((r) => setCategories(Array.isArray(r.data) ? r.data : []))
       .catch(() => {});
   }, []);
 
@@ -122,116 +130,82 @@ export default function ShopPage() {
   };
 
   return (
-    <div data-testid="shop-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 text-[#1F1B16]">
-      {/* Header & Search/Sort Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+    <div data-testid="shop-page" className="store-wrap commerce-page">
+      <header className="commerce-hero">
         <div>
-          <div className="text-[13px] font-medium text-[#7B7266]">
-            Katalog Toko Lawanglimo
-          </div>
-          <h1 className="mt-1 font-heading text-[32px] sm:text-[40px] font-medium tracking-[-0.02em] leading-[1.12] text-[#1F1B16]">
-            Pilih barang kebutuhanmu
-          </h1>
+          <p className="commerce-hero-location">Toko Lawanglimo · Ambarawa</p>
+          <h1>Katalog produk</h1>
+          <p className="commerce-hero-description">Cari alat dapur dan perlengkapan rumah dari toko kami.</p>
         </div>
+        <Link to="/cart" className="commerce-hero-link">
+          <ShoppingBag size={18} aria-hidden="true" /> Lihat keranjang
+        </Link>
+      </header>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7B7266]"
-              strokeWidth={1.5}
-            />
-            <Input
-              data-testid="search-input"
-              placeholder="Cari produk"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-9 h-10 rounded-[10px] bg-white border-[#1F1B16]/10 text-[14px] text-[#1F1B16] placeholder:text-[#7B7266] focus-visible:ring-[#1E3A8A]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <label
-              htmlFor="sort-select"
-              className="text-[13px] text-[#5E554A] whitespace-nowrap"
-            >
-              Urutkan
-            </label>
-            <select
-              id="sort-select"
-              data-testid="sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="h-10 rounded-[10px] border border-[#1F1B16]/10 bg-white px-3 text-[14px] text-[#1F1B16] outline-none focus:border-[#1E3A8A] transition-colors duration-150"
-            >
-              <option value="price-asc">Termurah ke termahal</option>
-              <option value="price-desc">Termahal ke termurah</option>
-              <option value="name-asc">Nama A-Z</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Category Filter Bar */}
-      <div className="mt-6 pt-5 border-t border-[#1F1B16]/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div data-testid="category-filter" className="flex flex-wrap gap-2">
-          <button
-            data-testid="filter-all"
-            onClick={() => setActiveCat("")}
-            className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors duration-150 active:scale-[0.98] ${
-              !activeCat
-                ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
-            }`}
-          >
-            Semua
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              data-testid={`filter-${c.name}`}
-              onClick={() => setActiveCat(c.name)}
-              className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors duration-150 active:scale-[0.98] ${
-                activeCat === c.name
-                  ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                  : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
-              }`}
-            >
-              {c.name}
+      <div className="catalog-layout">
+        <aside className="catalog-categories" aria-label="Kategori katalog">
+          <h2>Kategori</h2>
+          <div data-testid="category-filter" className="catalog-category-list" role="group" aria-label="Kategori produk">
+            <button type="button" data-testid="filter-all" aria-pressed={!activeCat} onClick={() => setActiveCat("")}>
+              <LayoutGrid size={15} aria-hidden="true" /> Semua produk
             </button>
-          ))}
-        </div>
+            {categories.map((c) => (
+              <button type="button" key={c.id} data-testid={`filter-${c.name}`}
+                onClick={() => setActiveCat(c.name)} aria-pressed={activeCat === c.name}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </aside>
 
-        <div className="text-[13px] text-[#7B7266] tabular-nums shrink-0">
-          {filtered.length} produk
-        </div>
+        <section className="catalog-results" aria-label="Hasil katalog">
+          <div className="catalog-toolbar">
+            <div className="catalog-search">
+              <Search size={18} aria-hidden="true" />
+              <Input data-testid="search-input" type="search" aria-label="Cari produk"
+                placeholder="Cari nama produk" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <label className="catalog-sort">
+              <span>Urutkan</span>
+              <select id="sort-select" data-testid="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                <option value="price-asc">Termurah ke termahal</option>
+                <option value="price-desc">Termahal ke termurah</option>
+                <option value="name-asc">Nama A–Z</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="catalog-results-title">
+            <h2>{activeCat || "Semua produk"}</h2>
+            <span aria-live="polite">
+              {(products.length > 0 || catalogStatus === "ready") && (filtered.length + " produk")}
+            </span>
+          </div>
+
+          {filtered.length > 0 ? (
+            <div className="catalog-grid">
+              {filtered.map((p) => (
+                <ProductCard key={p.id} product={p} onAdd={() => handleAdd(p)}
+                  onBuy={() => handleBuyNow(p)} onZoom={(index) => setZoomState({ product: p, index })} />
+              ))}
+            </div>
+          ) : (
+            <div data-testid="empty-state" className="catalog-empty">
+              <PackageSearch size={29} aria-hidden="true" />
+              <p role="status">
+                {products.length === 0 && catalogStatus === "loading" && "Memuat katalog…"}
+                {products.length === 0 && catalogStatus === "error" && "Katalog belum bisa dimuat. Muat ulang halaman untuk mencoba lagi."}
+                {(products.length > 0 || catalogStatus === "ready") && "Barang tidak ditemukan. Coba ubah kategori atau kata kunci."}
+              </p>
+              {products.length > 0 && (query || activeCat) && (
+                <Button variant="outline" onClick={() => { setQuery(""); setActiveCat(""); }}>
+                  Hapus filter
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
       </div>
-
-      {/* Product Grid */}
-      {filtered.length === 0 ? (
-        <div
-          data-testid="empty-state"
-          className="mt-12 rounded-2xl border border-dashed border-[#1F1B16]/15 bg-white py-16 px-6 text-center text-[#5E554A]"
-        >
-          <p className="text-[15px] font-medium text-[#1F1B16]">
-            Barang tidak ditemukan
-          </p>
-          <p className="text-[14px] mt-1 text-[#7B7266]">
-            Coba ubah kategori atau kata kunci pencarian
-          </p>
-        </div>
-      ) : (
-        <div className="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {filtered.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              onAdd={() => handleAdd(p)}
-              onBuy={() => handleBuyNow(p)}
-              onZoom={(index) => setZoomState({ product: p, index })}
-            />
-          ))}
-        </div>
-      )}
 
       {/* Variant Picker Dialog */}
       <VariantPickerDialog
@@ -287,9 +261,9 @@ function LazyProductImage({ src, alt }) {
   }, [resolvedSrc, inView]);
 
   return (
-    <div ref={containerRef} className="w-full h-full relative bg-[#F3F1EC]">
+    <div ref={containerRef} className="w-full h-full relative bg-muted">
       {!resolvedSrc || failed ? (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[#7B7266] px-3 text-center">
+        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-muted-foreground px-3 text-center">
           <ImageOff className="h-4 w-4 opacity-70" strokeWidth={1.5} />
           <span className="text-[12px]">
             {failed ? "Gambar belum tersedia" : "Tanpa gambar"}
@@ -299,7 +273,7 @@ function LazyProductImage({ src, alt }) {
         <>
           {!loaded && (
             <div
-              className="absolute inset-0 bg-[#EFE9DF]"
+              className="absolute inset-0 bg-muted"
               aria-hidden="true"
             />
           )}
@@ -311,7 +285,7 @@ function LazyProductImage({ src, alt }) {
               decoding="async"
               onLoad={() => setLoaded(true)}
               onError={() => setFailed(true)}
-              className={`w-full h-full object-cover transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`w-full h-full object-cover transition-opacity duration-300 ease-out ${
                 loaded ? "opacity-100" : "opacity-0"
               }`}
             />
@@ -334,16 +308,16 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
   return (
     <div
       data-testid={`product-card-${product.id}`}
-      className="bg-white rounded-2xl border border-[#1F1B16]/10 hover:border-[#1F1B16]/20 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 overflow-hidden flex flex-col"
+      className="store-product-card bg-card rounded-2xl border border-border hover:border-input shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 overflow-hidden flex flex-col"
     >
-      <div className="relative aspect-square bg-[#F3F1EC] overflow-hidden group">
+      <div className="catalog-product-media relative aspect-square bg-muted overflow-hidden group">
         {activeImage ? (
           <button
             type="button"
             data-testid={`product-image-zoom-trigger-${product.id}`}
             onClick={() => onZoom(safeIndex)}
             aria-label={`Perbesar gambar ${product.name}`}
-            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-inset"
+            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <LazyProductImage src={activeImage} alt={product.name} />
           </button>
@@ -351,31 +325,24 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           <LazyProductImage src="" alt={product.name} />
         )}
 
-        {(product.is_pinned || hasVariants) && (
-          <div className="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-1.5">
+        {(product.is_pinned || hasVariants || info.percent > 0) && (
+          <div className="catalog-card-tags">
             {product.is_pinned && (
-              <span
-                data-testid={`recommended-badge-${product.id}`}
-                className="inline-flex items-center gap-1 bg-[#1E3A8A] text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] shadow-sm"
-              >
-                <Pin className="h-3 w-3 fill-current" strokeWidth={1.75} />
-                Rekomendasi
+              <span data-testid={`recommended-badge-${product.id}`} className="inline-flex items-center gap-1 rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
+                <Pin className="h-3 w-3" aria-hidden="true" /> Rekomendasi
+              </span>
+            )}
+            {info.percent > 0 && (
+              <span data-testid={`discount-badge-${product.id}`} className="rounded-md bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Diskon {info.percent}%
               </span>
             )}
             {hasVariants && (
-              <span className="inline-flex items-center bg-[#1F1B16]/85 text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums">
+              <span className="rounded-md bg-[#111b32]/90 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                 {variants.length} {product.variant_label || "varian"}
               </span>
             )}
           </div>
-        )}
-        {info.percent > 0 && (
-          <span
-            data-testid={`discount-badge-${product.id}`}
-            className="pointer-events-none absolute top-3 right-3 inline-flex items-center bg-[#9B1C1C] text-white text-[11px] font-medium px-2 py-0.5 rounded-[6px] tabular-nums"
-          >
-            Diskon {info.percent}%
-          </span>
         )}
 
         {activeImage && (
@@ -410,17 +377,17 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
         )}
       </div>
 
-      <div className="p-4 flex flex-col flex-1">
-        <div className="flex items-center justify-between gap-2 text-[12px] text-[#7B7266]">
+      <div className="p-2.5 sm:p-4 flex flex-col flex-1">
+        <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
           <span className="truncate">{product.category || "Lain-lain"}</span>
           {(Number(product.review_count) || 0) > 0 && (
             <span
               data-testid={`card-rating-${product.id}`}
-              className="inline-flex items-center gap-1 shrink-0 font-medium text-[#1F1B16] tabular-nums"
+              className="inline-flex items-center gap-1 shrink-0 font-medium text-foreground tabular-nums"
             >
-              <Star className="h-3 w-3 text-[#D97706] fill-[#D97706]" />
+              <Star className="h-3 w-3 text-gold-ink fill-gold-ink" />
               {product.rating_avg}
-              <span className="font-normal text-[#7B7266]">({product.review_count})</span>
+              <span className="font-normal text-muted-foreground">({product.review_count})</span>
             </span>
           )}
         </div>
@@ -430,23 +397,23 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           data-testid={`product-detail-link-${product.id}`}
           className="group/link block"
         >
-          <h3 className="mt-1 font-heading text-[15px] font-medium leading-[1.35] line-clamp-2 text-[#1F1B16] group-hover/link:text-[#1E3A8A] transition-colors">
+          <h3 className="catalog-card-name mt-1 font-heading leading-[1.25] line-clamp-2 text-foreground group-hover/link:text-brand-ink transition-colors">
             {product.name}
           </h3>
 
           {product.description && (
-            <p className="mt-1 text-[13px] text-[#5E554A] line-clamp-2 leading-snug">
+            <p className="mt-1 text-[13px] text-muted-foreground line-clamp-2 leading-snug">
               {product.description}
             </p>
           )}
         </Link>
 
-        <div className="mt-3">
-          <div className="font-heading text-[17px] font-medium text-[#1F1B16] tabular-nums">
+        <div className="catalog-card-prices">
+          <div className="store-product-price font-heading text-[18px] font-semibold tabular-nums">
             {info.showRange ? (
               <>
                 {formatRupiah(info.min)}{" "}
-                <span className="text-[13px] font-normal text-[#5E554A]">
+                <span className="text-[13px] font-normal text-muted-foreground">
                   – {formatRupiah(info.max)}
                 </span>
               </>
@@ -458,33 +425,33 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
             <div className="mt-1 flex items-center gap-2 text-[12px] tabular-nums">
               <span
                 data-testid={`original-price-${product.id}`}
-                className="text-[#7B7266] line-through"
+                className="text-muted-foreground line-through"
               >
                 {formatRupiah(info.original)}
               </span>
-              <span className="rounded-[6px] bg-[#FDECEC] px-1.5 py-0.5 font-medium text-[#9B1C1C]">
+              <span className="rounded-[6px] bg-danger-soft px-1.5 py-0.5 font-medium text-danger-ink">
                 -{info.percent}%
               </span>
             </div>
           )}
         </div>
 
-        <div className="mt-auto pt-4 flex flex-col sm:flex-row gap-2">
+        <div className="catalog-card-actions">
           <Button
             data-testid={`add-cart-btn-${product.id}`}
             onClick={onAdd}
             variant="outline"
             size="sm"
-            className="h-9 rounded-[8px] w-full sm:flex-1 bg-[#F3F1EC] hover:bg-[#EAE6DD] border-[#1F1B16]/10 text-[#1F1B16] text-[13px] font-medium transition-colors duration-150 active:scale-[0.98]"
+            className="h-9 rounded-[8px] w-full sm:flex-1 bg-muted hover:bg-accent border-border text-foreground text-[12px] font-medium transition-colors duration-150 active:scale-[0.98]"
           >
-            <ShoppingCart className="h-4 w-4 mr-1.5 text-[#5E554A]" strokeWidth={1.5} />
+            <ShoppingCart className="h-4 w-4 mr-1.5 text-muted-foreground" strokeWidth={1.5} />
             Keranjang
           </Button>
           <Button
             data-testid={`buy-now-btn-${product.id}`}
             onClick={onBuy}
             size="sm"
-            className="h-9 rounded-[8px] w-full sm:flex-1 bg-[#1E3A8A] hover:bg-[#172554] text-white text-[13px] font-medium transition-colors duration-150 active:scale-[0.98]"
+            className="h-9 rounded-[8px] bg-brand hover:bg-brand-hover text-white text-[13px] font-medium transition-colors duration-150 active:scale-[0.98]"
           >
             Beli
             <ArrowRight className="h-4 w-4 ml-1.5" strokeWidth={1.5} />
@@ -527,19 +494,19 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         data-testid="variant-picker-dialog"
-        className="max-w-md rounded-2xl border-[#1F1B16]/10 bg-white text-[#1F1B16]"
+        className="max-w-md rounded-2xl border-border bg-card text-foreground"
       >
         <DialogHeader>
-          <DialogTitle className="font-heading text-[18px] font-medium text-[#1F1B16]">
+          <DialogTitle className="font-heading text-[18px] font-medium text-foreground">
             {product.name}
           </DialogTitle>
-          <DialogDescription className="text-[14px] text-[#5E554A]">
+          <DialogDescription className="text-[14px] text-muted-foreground">
             Pilih {label.toLowerCase()} sebelum {action === "buy" ? "membeli" : "menambahkan ke keranjang"}
           </DialogDescription>
         </DialogHeader>
 
         <div className="mt-2">
-          <div className="text-[13px] font-medium text-[#5E554A] mb-3">{label}</div>
+          <div className="text-[13px] font-medium text-muted-foreground mb-3">{label}</div>
           <div className="flex flex-wrap gap-2">
             {variants.map((v, i) => {
               const active = selected?.name === v.name;
@@ -552,10 +519,10 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
                   onClick={() => setSelected(v)}
                   className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors duration-150 ${
                     out
-                      ? "bg-[#F3F1EC] text-[#7B7266]/60 border-[#1F1B16]/10 line-through cursor-not-allowed"
+                      ? "bg-muted text-muted-foreground/60 border-border line-through cursor-not-allowed"
                       : active
-                      ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                      : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
+                      ? "bg-brand text-white border-ring"
+                      : "bg-card text-foreground border-border hover:bg-muted"
                   }`}
                 >
                   {v.name}
@@ -567,30 +534,30 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
         </div>
 
         {selected && (
-          <div className="mt-4 rounded-xl border border-[#1F1B16]/10 bg-[#FAF9F6] p-4">
+          <div className="mt-4 rounded-xl border border-border bg-background p-4">
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[14px] text-[#5E554A]">
+              <span className="text-[14px] text-muted-foreground">
                 {label}:{" "}
-                <span className="font-medium text-[#1F1B16]">{selected.name}</span>
+                <span className="font-medium text-foreground">{selected.name}</span>
               </span>
               <span className="text-right tabular-nums">
-                <span className="block font-heading font-medium text-[18px] text-[#1F1B16]">
+                <span className="block font-heading font-medium text-[18px] text-foreground">
                   {formatRupiah(selected.price)}
                 </span>
                 {selectedPercent > 0 && (
                   <span
                     data-testid="variant-original-price"
-                    className="block text-[12px] text-[#7B7266]"
+                    className="block text-[12px] text-muted-foreground"
                   >
                     <s>{formatRupiah(selected.original_price)}</s>{" "}
-                    <span className="font-medium text-[#9B1C1C]">
+                    <span className="font-medium text-danger-ink">
                       -{selectedPercent}%
                     </span>
                   </span>
                 )}
               </span>
             </div>
-            <div className="mt-1 text-[12px] text-[#7B7266] tabular-nums">
+            <div className="mt-1 text-[12px] text-muted-foreground tabular-nums">
               Stok tersedia: {selected.stock ?? 0}
             </div>
           </div>
@@ -600,7 +567,7 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
           <Button
             data-testid="variant-confirm-btn"
             onClick={confirm}
-            className="w-full h-11 rounded-[10px] bg-[#1E3A8A] hover:bg-[#172554] text-white text-[14px] font-medium transition-colors duration-150 active:scale-[0.98]"
+            className="w-full h-11 rounded-[10px] bg-brand hover:bg-brand-hover text-white text-[14px] font-medium transition-colors duration-150 active:scale-[0.98]"
           >
             {action === "buy" ? "Beli Sekarang" : "Tambah ke Keranjang"}
           </Button>

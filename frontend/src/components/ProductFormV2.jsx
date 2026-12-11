@@ -178,7 +178,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
         {hasVariants ? (
           <p
             data-testid="original-price-note"
-            className="col-span-2 -mt-1 text-[11px] text-[#4A5568]"
+            className="col-span-2 -mt-1 text-[11px] text-muted-foreground"
           >
             Harga asli (coret) untuk produk dengan varian diisi di setiap varian di bawah.
           </p>
@@ -194,7 +194,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
               onChange={(e) => change("original_price", e.target.value)}
               className="mt-1"
             />
-            <p className="mt-1 text-[11px] text-[#4A5568]" data-testid="original-price-hint">
+            <p className="mt-1 text-[11px] text-muted-foreground" data-testid="original-price-hint">
               {percent > 0
                 ? `Tampil di toko: harga asli dicoret dan diskon ${percent}%.`
                 : "Isi lebih besar dari harga jual untuk menampilkan harga coret dan persen diskon. Kosongkan kalau tidak ada diskon."}
@@ -229,17 +229,17 @@ export default function ProductFormV2({ initial, categories, onDone }) {
               return (
                 <div
                   key={slot.field}
-                  className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] p-2.5 bg-[#FAF9F6]"
+                  className="flex items-center gap-3 rounded-xl border border-border p-2.5 bg-background"
                 >
-                  <div className="w-16 h-16 shrink-0 rounded-lg bg-[#F3F1EC] overflow-hidden flex items-center justify-center">
+                  <div className="w-16 h-16 shrink-0 rounded-lg bg-muted overflow-hidden flex items-center justify-center">
                     {url ? (
                       <img src={resolveImageUrl(url)} alt={slot.label} className="w-full h-full object-cover" />
                     ) : (
-                      <ImageIcon className="h-5 w-5 text-[#4A5568]/50" />
+                      <ImageIcon className="h-5 w-5 text-muted-foreground/50" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="text-[11px] font-medium text-[#4A5568]">{slot.label}</div>
+                    <div className="text-[11px] font-medium text-muted-foreground">{slot.label}</div>
                     <input
                       ref={(el) => {
                         fileRefs.current[slot.field] = el;
@@ -270,7 +270,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
                           onClick={() => change(slot.field, "")}
                           disabled={uploadingField !== null}
                           aria-label={`Hapus ${slot.label}`}
-                          className="rounded-full h-8 w-8 p-0 text-[#4A5568] hover:text-brand"
+                          className="rounded-full h-8 w-8 p-0 text-muted-foreground hover:text-brand-ink"
                         >
                           <X className="h-3.5 w-3.5" />
                         </Button>
@@ -287,7 +287,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
         <div className="col-span-2">
           <label
             htmlFor="form-product-pinned"
-            className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAF9F6] p-3 cursor-pointer hover:border-[#1E3A8A]/40 transition-colors"
+            className="flex items-start gap-3 rounded-xl border border-border bg-background p-3 cursor-pointer hover:border-ring/40 transition-colors"
           >
             <input
               id="form-product-pinned"
@@ -295,14 +295,14 @@ export default function ProductFormV2({ initial, categories, onDone }) {
               type="checkbox"
               checked={Boolean(form.is_pinned)}
               onChange={(e) => change("is_pinned", e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#1E3A8A] focus:ring-[#1E3A8A]"
+              className="mt-0.5 h-4 w-4 rounded border-border text-brand-ink focus:ring-ring"
             />
             <div className="min-w-0">
-              <div className="text-sm font-medium text-[#1A202C] inline-flex items-center gap-1.5">
-                <Pin className="h-3.5 w-3.5 text-[#1E3A8A]" />
+              <div className="text-sm font-medium text-foreground inline-flex items-center gap-1.5">
+                <Pin className="h-3.5 w-3.5 text-brand-ink" />
                 Sematkan di atas (Rekomendasi)
               </div>
-              <p className="text-[11px] text-[#4A5568] mt-0.5">
+              <p className="text-[11px] text-muted-foreground mt-0.5">
                 Produk tampil paling atas di halaman toko dan diberi badge Rekomendasi.
               </p>
             </div>
@@ -313,8 +313,8 @@ export default function ProductFormV2({ initial, categories, onDone }) {
         <div className="col-span-2 border-t pt-4">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs uppercase tracking-widest text-[#4A5568]">Varian (Opsional)</div>
-              <p className="text-[11px] text-[#4A5568] mt-1">
+              <div className="text-xs uppercase tracking-widest text-muted-foreground">Varian (Opsional)</div>
+              <p className="text-[11px] text-muted-foreground mt-1">
                 Kalau produk punya pilihan (ukuran, warna, dll.), tambah varian di sini.
                 Kalau tidak, biarkan kosong dan pakai harga/stok utama di atas.
               </p>
@@ -393,7 +393,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
                     onClick={() => removeVariant(i)}
                     className="h-9"
                   >
-                    <Trash2 className="h-4 w-4 text-brand" />
+                    <Trash2 className="h-4 w-4 text-brand-ink" />
                   </Button>
                 </div>
               );
@@ -413,7 +413,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
         </div>
       </div>
       <DialogFooter>
-        <Button data-testid="form-product-submit" type="submit" className="rounded-full bg-brand hover:bg-[#172554] text-white">
+        <Button data-testid="form-product-submit" type="submit" className="rounded-full bg-brand hover:bg-brand-hover text-white">
           {initial ? "Simpan Perubahan" : "Tambah Produk"}
         </Button>
       </DialogFooter>

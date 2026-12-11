@@ -203,12 +203,12 @@ export default function ProductDetailPage() {
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid md:grid-cols-2 gap-8 animate-pulse">
-          <div className="aspect-square rounded-2xl bg-[#F3F1EC]" />
+          <div className="aspect-square rounded-2xl bg-muted" />
           <div className="space-y-4 py-4">
-            <div className="h-4 w-28 rounded bg-[#F3F1EC]" />
-            <div className="h-8 w-3/4 rounded bg-[#F3F1EC]" />
-            <div className="h-6 w-40 rounded bg-[#F3F1EC]" />
-            <div className="h-24 w-full rounded bg-[#F3F1EC]" />
+            <div className="h-4 w-28 rounded bg-muted" />
+            <div className="h-8 w-3/4 rounded bg-muted" />
+            <div className="h-6 w-40 rounded bg-muted" />
+            <div className="h-24 w-full rounded bg-muted" />
           </div>
         </div>
       </div>
@@ -217,11 +217,11 @@ export default function ProductDetailPage() {
 
   if (notFound || !product) {
     return (
-      <div data-testid="product-not-found" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center text-[#1F1B16]">
+      <div data-testid="product-not-found" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center text-foreground">
         <h1 className="font-heading text-2xl sm:text-3xl font-medium">Produk tidak ditemukan</h1>
-        <p className="mt-2 text-[#5E554A]">Barang ini mungkin sudah dihapus atau link berubah.</p>
+        <p className="mt-2 text-muted-foreground">Barang ini mungkin sudah dihapus atau link berubah.</p>
         <Link to="/shop">
-          <Button className="mt-6 rounded-[10px] bg-[#1E3A8A] hover:bg-[#172554] text-white">
+          <Button className="mt-6 rounded-[10px] bg-brand hover:bg-brand-hover text-white">
             <ArrowLeft className="mr-2 h-4 w-4" /> Kembali ke Katalog
           </Button>
         </Link>
@@ -289,27 +289,27 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <div data-testid="product-detail-page" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 text-[#1F1B16]">
+    <div data-testid="product-detail-page" className="store-wrap py-5 sm:py-8">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#7B7266] mb-6">
-        <Link to="/" className="hover:text-[#1F1B16]">Beranda</Link>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground mb-6">
+        <Link to="/" className="hover:text-foreground">Beranda</Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <Link to="/shop" className="hover:text-[#1F1B16]">Belanja</Link>
+        <Link to="/shop" className="hover:text-foreground">Belanja</Link>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-[#1F1B16] font-medium line-clamp-1">{product.name}</span>
+        <span className="text-foreground font-medium line-clamp-1">{product.name}</span>
       </nav>
 
-      <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
+      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 lg:gap-8 items-start">
         {/* Galeri gambar */}
         <div>
-          <div className="relative aspect-square rounded-2xl bg-[#F3F1EC] border border-[#1F1B16]/10 overflow-hidden group">
+          <div className="relative aspect-square rounded-2xl bg-muted border border-border overflow-hidden group">
             {activeImageUrl && !failedImg ? (
               <button
                 type="button"
                 data-testid="detail-image-zoom-trigger"
                 onClick={() => setZoomState({ product, index: safeImgIndex })}
                 aria-label={`Perbesar gambar ${product.name}`}
-                className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-inset"
+                className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <img
                   src={activeImageUrl}
@@ -319,7 +319,7 @@ export default function ProductDetailPage() {
                 />
               </button>
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#7B7266]">
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-muted-foreground">
                 <ImageOff className="h-6 w-6 opacity-70" strokeWidth={1.5} />
                 <span className="text-[13px]">
                   {failedImg ? "Gambar belum tersedia" : "Tanpa gambar"}
@@ -328,14 +328,14 @@ export default function ProductDetailPage() {
             )}
 
             {product.is_pinned && (
-              <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1 bg-[#1E3A8A] text-white text-[11px] font-medium px-2.5 py-1 rounded-[6px] shadow-sm">
+              <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1 bg-brand text-white text-[11px] font-medium px-2.5 py-1 rounded-[6px] shadow-sm">
                 <Pin className="h-3 w-3 fill-current" strokeWidth={1.75} />
                 Rekomendasi
               </span>
             )}
 
             {activePercent > 0 && (
-              <span className="pointer-events-none absolute top-3 right-3 inline-flex items-center bg-[#9B1C1C] text-white text-[11px] font-medium px-2.5 py-1 rounded-[6px] tabular-nums">
+              <span className="pointer-events-none absolute top-3 right-3 inline-flex items-center bg-destructive text-white text-[11px] font-medium px-2.5 py-1 rounded-[6px] tabular-nums">
                 Diskon {activePercent}%
               </span>
             )}
@@ -360,9 +360,9 @@ export default function ProductDetailPage() {
                   data-testid={`detail-thumb-${idx}`}
                   onClick={() => setImgIndex(idx)}
                   aria-label={`Lihat gambar ${idx + 1}`}
-                  className={`w-20 h-20 rounded-xl overflow-hidden border-2 bg-[#F3F1EC] transition-all ${
+                  className={`w-20 h-20 rounded-xl overflow-hidden border-2 bg-muted transition-all ${
                     idx === safeImgIndex
-                      ? "border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20"
+                      ? "border-ring ring-2 ring-ring/20"
                       : "border-transparent opacity-70 hover:opacity-100"
                   }`}
                 >
@@ -378,43 +378,43 @@ export default function ProductDetailPage() {
         </div>
 
         {/* Detail produk */}
-        <div className="bg-white rounded-2xl border border-[#1F1B16]/10 p-6 sm:p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <div className="bg-card rounded-2xl border border-border p-4 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] font-medium text-[#7B7266]">
+            <span className="text-[13px] font-medium text-muted-foreground">
               {product.category || "Alat Rumah Tangga"}
             </span>
             <button
               type="button"
               data-testid="detail-share-btn"
               onClick={handleShare}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5E554A] hover:text-[#1E3A8A] transition-colors"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-brand-ink transition-colors"
             >
               <Share2 className="h-4 w-4" />
               Bagikan
             </button>
           </div>
 
-          <h1 className="mt-2 font-heading text-[26px] sm:text-[32px] font-medium tracking-[-0.02em] leading-[1.18] text-[#1F1B16]">
+          <h1 className="mt-2 font-heading text-[26px] sm:text-[32px] font-medium tracking-[-0.02em] leading-[1.18] text-foreground">
             {product.name}
           </h1>
 
           {reviewCount > 0 && (
             <a
               href="#ulasan-pembeli"
-              className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-[#5E554A] hover:text-[#1E3A8A] transition-colors"
+              className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-brand-ink transition-colors"
             >
-              <Star className="h-4 w-4 text-[#D97706] fill-[#D97706]" />
-              <span className="font-medium text-[#1F1B16]">{ratingAvg}</span>
+              <Star className="h-4 w-4 text-gold-ink fill-gold-ink" />
+              <span className="font-medium text-foreground">{ratingAvg}</span>
               <span>({reviewCount} ulasan)</span>
             </a>
           )}
 
           <div className="mt-4">
-            <div data-testid="detail-price" className="font-heading text-[26px] font-medium text-[#1F1B16] tabular-nums">
+            <div data-testid="detail-price" className="font-heading text-[26px] font-medium text-foreground tabular-nums">
               {showRange ? (
                 <>
                   {formatRupiah(info.min)}{" "}
-                  <span className="text-[16px] font-normal text-[#5E554A]">
+                  <span className="text-[16px] font-normal text-muted-foreground">
                     – {formatRupiah(info.max)}
                   </span>
                 </>
@@ -424,10 +424,10 @@ export default function ProductDetailPage() {
             </div>
             {activePercent > 0 && (
               <div className="mt-1 flex items-center gap-2 text-[13px] tabular-nums">
-                <span className="text-[#7B7266] line-through">
+                <span className="text-muted-foreground line-through">
                   {formatRupiah(activeOriginal)}
                 </span>
-                <span className="rounded-[6px] bg-[#FDECEC] px-2 py-0.5 font-medium text-[#9B1C1C]">
+                <span className="rounded-[6px] bg-danger-soft px-2 py-0.5 font-medium text-danger-ink">
                   Hemat {activePercent}%
                 </span>
               </div>
@@ -436,8 +436,8 @@ export default function ProductDetailPage() {
 
           {/* Pilihan varian */}
           {hasVariants && (
-            <div className="mt-6 pt-5 border-t border-[#1F1B16]/10">
-              <div className="text-[13px] font-medium text-[#5E554A] mb-2.5">
+            <div className="mt-6 pt-5 border-t border-border">
+              <div className="text-[13px] font-medium text-muted-foreground mb-2.5">
                 Pilih {variantLabel}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -453,10 +453,10 @@ export default function ProductDetailPage() {
                       onClick={() => setSelectedVariant(v)}
                       className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium border transition-colors ${
                         out
-                          ? "bg-[#F3F1EC] text-[#7B7266]/60 border-[#1F1B16]/10 line-through cursor-not-allowed"
+                          ? "bg-muted text-muted-foreground/60 border-border line-through cursor-not-allowed"
                           : active
-                          ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
-                          : "bg-white text-[#1F1B16] border-[#1F1B16]/10 hover:bg-[#F3F1EC]"
+                          ? "bg-brand text-white border-ring"
+                          : "bg-card text-foreground border-border hover:bg-muted"
                       }`}
                     >
                       {v.name}
@@ -466,7 +466,7 @@ export default function ProductDetailPage() {
                 })}
               </div>
               {selectedVariant && (
-                <div className="mt-2 text-[12px] text-[#7B7266] tabular-nums">
+                <div className="mt-2 text-[12px] text-muted-foreground tabular-nums">
                   Stok tersedia: {selectedVariant.stock ?? 0}
                 </div>
               )}
@@ -474,22 +474,22 @@ export default function ProductDetailPage() {
           )}
 
           {!hasVariants && (
-            <div className="mt-3 text-[13px] text-[#7B7266] tabular-nums">
+            <div className="mt-3 text-[13px] text-muted-foreground tabular-nums">
               Stok: {product.stock ?? 0}
             </div>
           )}
 
           {/* Jumlah & Tombol Aksi */}
-          <div className="mt-6 pt-5 border-t border-[#1F1B16]/10 space-y-3">
+          <div className="mt-6 pt-5 border-t border-border space-y-3">
             <div className="flex items-center gap-3">
-              <span className="text-[13px] text-[#5E554A]">Jumlah</span>
-              <div className="inline-flex items-center rounded-[10px] border border-[#1F1B16]/15 bg-[#FAF9F6]">
+              <span className="text-[13px] text-muted-foreground">Jumlah</span>
+              <div className="inline-flex items-center rounded-[10px] border border-border bg-background">
                 <button
                   type="button"
                   data-testid="detail-qty-dec"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   aria-label="Kurangi jumlah"
-                  className="h-9 w-9 inline-flex items-center justify-center text-[#1F1B16] hover:bg-[#EFECE4] rounded-l-[10px]"
+                  className="h-9 w-9 inline-flex items-center justify-center text-foreground hover:bg-muted rounded-l-[10px]"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
@@ -501,7 +501,7 @@ export default function ProductDetailPage() {
                   data-testid="detail-qty-inc"
                   onClick={() => setQty((q) => q + 1)}
                   aria-label="Tambah jumlah"
-                  className="h-9 w-9 inline-flex items-center justify-center text-[#1F1B16] hover:bg-[#EFECE4] rounded-r-[10px]"
+                  className="h-9 w-9 inline-flex items-center justify-center text-foreground hover:bg-muted rounded-r-[10px]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -514,16 +514,16 @@ export default function ProductDetailPage() {
                 data-testid="detail-add-cart-btn"
                 onClick={handleAdd}
                 variant="outline"
-                className="h-11 rounded-[10px] sm:flex-1 bg-[#F3F1EC] hover:bg-[#EAE6DD] border-[#1F1B16]/10 text-[#1F1B16] text-[14px] font-medium"
+                className="h-11 rounded-[10px] sm:flex-1 bg-muted hover:bg-muted border-border text-foreground text-[14px] font-medium"
               >
-                <ShoppingCart className="h-4 w-4 mr-2 text-[#5E554A]" strokeWidth={1.5} />
+                <ShoppingCart className="h-4 w-4 mr-2 text-muted-foreground" strokeWidth={1.5} />
                 Tambah ke Keranjang
               </Button>
               <Button
                 type="button"
                 data-testid="detail-buy-now-btn"
                 onClick={handleBuy}
-                className="h-11 rounded-[10px] sm:flex-1 bg-[#1E3A8A] hover:bg-[#172554] text-white text-[14px] font-medium"
+                className="h-11 rounded-[10px] sm:flex-1 bg-brand hover:bg-brand-hover text-white text-[14px] font-medium"
               >
                 Beli Sekarang
                 <ArrowRight className="h-4 w-4 ml-2" strokeWidth={1.5} />
@@ -532,20 +532,20 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Deskripsi lengkap */}
-          <div className="mt-6 pt-5 border-t border-[#1F1B16]/10">
-            <h2 className="text-[13px] font-medium uppercase tracking-wider text-[#7B7266]">
+          <div className="mt-6 pt-5 border-t border-border">
+            <h2 className="text-[13px] font-medium uppercase tracking-wider text-muted-foreground">
               Deskripsi Produk
             </h2>
-            <p className="mt-2 text-[14px] text-[#4A433B] leading-relaxed whitespace-pre-line">
+            <p className="mt-2 text-[14px] text-foreground leading-relaxed whitespace-pre-line">
               {product.description?.trim() ||
                 `${product.name} tersedia di ${STORE_INFO.name} Ambarawa. Hubungi kami lewat WhatsApp jika butuh informasi ukuran, stok, atau detail lainnya.`}
             </p>
           </div>
 
-          <div className="mt-5 rounded-xl bg-[#FAF9F6] border border-[#1F1B16]/10 p-3.5 flex items-start gap-2.5 text-[13px] text-[#5E554A]">
-            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#1E3A8A]" strokeWidth={1.75} />
+          <div className="mt-5 rounded-xl bg-background border border-border p-3.5 flex items-start gap-2.5 text-[13px] text-muted-foreground">
+            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-brand-ink" strokeWidth={1.75} />
             <div>
-              Tersedia di <strong className="font-medium text-[#1F1B16]">{STORE_INFO.name} Ambarawa</strong>,
+              Tersedia di <strong className="font-medium text-foreground">{STORE_INFO.name} Ambarawa</strong>,
               Kabupaten Semarang — bisa ambil langsung di toko atau diantar.
             </div>
           </div>
@@ -556,18 +556,18 @@ export default function ProductDetailPage() {
       <section
         id="ulasan-pembeli"
         data-testid="product-reviews-section"
-        className="mt-10 bg-white rounded-2xl border border-[#1F1B16]/10 p-6 sm:p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+        className="mt-10 bg-card rounded-2xl border border-border p-4 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-heading text-xl sm:text-2xl font-medium text-[#1F1B16]">
+            <h2 className="font-heading text-xl sm:text-2xl font-medium text-foreground">
               Ulasan Pembeli
             </h2>
-            <div className="mt-1 flex items-center gap-2 text-sm text-[#5E554A]">
+            <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
               {reviewCount > 0 ? (
                 <>
                   <StarDisplay rating={ratingAvg} size="md" />
-                  <span className="font-semibold text-[#1F1B16]">{ratingAvg} / 5</span>
+                  <span className="font-semibold text-foreground">{ratingAvg} / 5</span>
                   <span>· {reviewCount} ulasan untuk produk ini</span>
                 </>
               ) : (
@@ -581,16 +581,16 @@ export default function ProductDetailPage() {
             variant="outline"
             data-testid="toggle-review-form-btn"
             onClick={() => setShowReviewForm((s) => !s)}
-            className="rounded-[10px] border-[#1F1B16]/15 bg-[#FAF9F6] hover:bg-[#F3F1EC] text-[#1F1B16]"
+            className="rounded-[10px] border-border bg-background hover:bg-muted text-foreground"
           >
-            <MessageSquarePlus className="h-4 w-4 mr-2 text-[#1E3A8A]" />
+            <MessageSquarePlus className="h-4 w-4 mr-2 text-brand-ink" />
             {showReviewForm ? "Tutup Form" : "Tulis Ulasan"}
           </Button>
         </div>
 
         {showReviewForm && (
-          <div className="mt-6 rounded-xl border border-[#1F1B16]/10 bg-[#FAF9F6] p-4 sm:p-5">
-            <div className="text-sm font-medium text-[#1F1B16] mb-3">
+          <div className="mt-6 rounded-xl border border-border bg-background p-4 sm:p-5">
+            <div className="text-sm font-medium text-foreground mb-3">
               Kirim Ulasan Pembeli Terverifikasi
             </div>
             <VerifiedReviewForm
@@ -614,22 +614,22 @@ export default function ProductDetailPage() {
         )}
 
         {reviews.length > 0 && (
-          <div className="mt-6 divide-y divide-[#1F1B16]/10">
+          <div className="mt-6 divide-y divide-border">
             {reviews.map((rev) => (
               <div key={rev.id} data-testid={`review-item-${rev.id}`} className="py-4 first:pt-2 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-[14px] text-[#1F1B16]">
+                    <span className="font-medium text-[14px] text-foreground">
                       {rev.reviewer_name}
                     </span>
                     {rev.verified && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[11px] font-medium text-[#1E6B3A]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-ink">
                         <CheckCircle2 className="h-3 w-3" />
                         Pembeli Terverifikasi
                       </span>
                     )}
                   </div>
-                  <span className="text-[12px] text-[#7B7266]">
+                  <span className="text-[12px] text-muted-foreground">
                     {rev.created_at
                       ? new Date(rev.created_at).toLocaleDateString("id-ID", {
                           day: "numeric",
@@ -642,7 +642,7 @@ export default function ProductDetailPage() {
                 <div className="mt-1">
                   <StarDisplay rating={rev.rating} />
                 </div>
-                <p className="mt-2 text-[14px] text-[#4A433B] leading-relaxed whitespace-pre-line">
+                <p className="mt-2 text-[14px] text-foreground leading-relaxed whitespace-pre-line">
                   {rev.comment}
                 </p>
               </div>

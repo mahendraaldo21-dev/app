@@ -1,7 +1,8 @@
 import React from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { Toaster } from "sonner";
+import { ThemeProvider } from "next-themes";
+import { Toaster } from "@/components/ui/sonner";
 
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -21,30 +22,32 @@ import RecoveryResetPage from "@/pages/RecoveryResetPage";
 
 function App() {
   return (
-    <div className="App">
-      <CartProvider>
-        <BrowserRouter>
-          <Navbar />
-          <main className="min-h-[calc(100vh-4rem)]">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/shop" element={<ShopPage />} />
-              <Route path="/produk/:slug" element={<ProductDetailPage />} />
-              <Route path="/cart" element={<CartPage />} />
-              <Route path="/download" element={<DownloadPage />} />
-              <Route path="/cek-pesanan" element={<OrderTrackPage />} />
-              <Route path="/member/login" element={<MemberLoginPage />} />
-              <Route path="/member" element={<MemberDashboardPage />} />
-              <Route path="/admin/login" element={<AdminLoginPage />} />
-              <Route path="/admin/recovery" element={<RecoveryResetPage />} />
-              <Route path="/admin" element={<AdminPage />} />
-            </Routes>
-          </main>
-          <Footer />
-          <Toaster position="top-right" richColors />
-        </BrowserRouter>
-      </CartProvider>
-    </div>
+    <ThemeProvider attribute="class" storageKey="lawanglimo-theme" defaultTheme="system" disableTransitionOnChange>
+      <div className="App">
+        <CartProvider>
+          <BrowserRouter>
+            <Navbar />
+            <main className="store-main">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/shop" element={<ShopPage />} />
+                <Route path="/produk/:slug" element={<ProductDetailPage />} />
+                <Route path="/cart" element={<CartPage />} />
+                <Route path="/download" element={<DownloadPage />} />
+                <Route path="/cek-pesanan" element={<OrderTrackPage />} />
+                <Route path="/member/login" element={<MemberLoginPage />} />
+                <Route path="/member" element={<MemberDashboardPage />} />
+                <Route path="/admin/login" element={<AdminLoginPage />} />
+                <Route path="/admin/recovery" element={<RecoveryResetPage />} />
+                <Route path="/admin" element={<AdminPage />} />
+              </Routes>
+            </main>
+            <Footer />
+            <Toaster position="top-right" richColors />
+          </BrowserRouter>
+        </CartProvider>
+      </div>
+    </ThemeProvider>
   );
 }
 

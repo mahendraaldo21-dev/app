@@ -52,10 +52,10 @@ export default function AdminPage() {
 
   return (
     <div data-testid="admin-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="page-banner flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-xs uppercase tracking-widest text-[#4A5568] inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-brand" />
+          <div className="text-xs uppercase tracking-widest text-muted-foreground inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand-ink" />
             Panel Admin
           </div>
           <h1 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight mt-1">
@@ -73,7 +73,7 @@ export default function AdminPage() {
       </div>
 
       <Tabs defaultValue="products" className="mt-8">
-        <TabsList className="bg-[#F3F1EC] rounded-full p-1">
+        <TabsList className="admin-tabs bg-muted rounded-xl p-1">
           <TabsTrigger data-testid="tab-products" value="products" className="rounded-full">Produk</TabsTrigger>
           <TabsTrigger data-testid="tab-orders" value="orders" className="rounded-full">Pesanan</TabsTrigger>
           <TabsTrigger data-testid="tab-reviews" value="reviews" className="rounded-full">Ulasan</TabsTrigger>
@@ -130,12 +130,12 @@ function ProductsTab() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex items-center justify-between">
         <h2 className="font-heading text-xl font-semibold">Daftar Produk</h2>
         <Dialog open={openForm} onOpenChange={(o) => { setOpenForm(o); if (!o) setEditing(null); }}>
           <DialogTrigger asChild>
-            <Button data-testid="add-product-btn" className="rounded-full bg-brand hover:bg-[#C9302C] text-white">
+            <Button data-testid="add-product-btn" className="rounded-full bg-brand hover:bg-brand-hover text-white">
               <Plus className="h-4 w-4 mr-1" /> Tambah Produk
             </Button>
           </DialogTrigger>
@@ -170,12 +170,12 @@ function ProductsTab() {
           </TableHeader>
           <TableBody>
             {products.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="text-center py-10 text-[#4A5568]">Belum ada produk.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Belum ada produk.</TableCell></TableRow>
             )}
             {products.map((p) => (
               <TableRow key={p.id} data-testid={`admin-product-row-${p.id}`}>
                 <TableCell>
-                  <div className="w-12 h-12 rounded-lg bg-[#F3F1EC] overflow-hidden">
+                  <div className="w-12 h-12 rounded-lg bg-muted overflow-hidden">
                     {p.image_url ? <img src={resolveImageUrl(p.image_url)} alt={p.name} className="w-full h-full object-cover" /> : null}
                   </div>
                 </TableCell>
@@ -183,7 +183,7 @@ function ProductsTab() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span>{p.name}</span>
                     {p.is_pinned && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E4EBFA] px-2 py-0.5 text-[11px] font-medium text-[#1E3A8A]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-brand-ink">
                         <Pin className="h-3 w-3" />
                         Rekomendasi
                       </span>
@@ -206,7 +206,7 @@ function ProductsTab() {
                     onClick={() => togglePin(p)}
                     title={p.is_pinned ? "Lepas pin rekomendasi" : "Sematkan di atas (Rekomendasi)"}
                     aria-label={p.is_pinned ? `Lepas pin ${p.name}` : `Pin ${p.name}`}
-                    className={p.is_pinned ? "text-[#1E3A8A] bg-[#E4EBFA]/70 hover:bg-[#E4EBFA]" : "text-[#4A5568]"}
+                    className={p.is_pinned ? "text-brand-ink bg-accent/70 hover:bg-accent" : "text-muted-foreground"}
                   >
                     <Pin className={`h-4 w-4 ${p.is_pinned ? "fill-current" : ""}`} />
                   </Button>
@@ -222,7 +222,7 @@ function ProductsTab() {
                     size="sm" variant="ghost"
                     onClick={() => remove(p.id)}
                   >
-                    <Trash2 className="h-4 w-4 text-brand" />
+                    <Trash2 className="h-4 w-4 text-brand-ink" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -365,11 +365,11 @@ function ProductForm({ initial, categories, onDone }) {
         <div className="col-span-2">
           <Label>Gambar Produk</Label>
           <div className="mt-2 flex items-center gap-3">
-            <div className="w-20 h-20 rounded-lg bg-[#F3F1EC] overflow-hidden flex items-center justify-center">
+            <div className="w-20 h-20 rounded-lg bg-muted overflow-hidden flex items-center justify-center">
               {form.image_url ? (
                 <img src={resolveImageUrl(form.image_url)} alt="preview" className="w-full h-full object-cover" />
               ) : (
-                <ImageIcon className="h-6 w-6 text-[#4A5568]/50" />
+                <ImageIcon className="h-6 w-6 text-muted-foreground/50" />
               )}
             </div>
             <input ref={fileRef} type="file" accept="image/*" onChange={upload} className="hidden" data-testid="form-product-image-input" />
@@ -384,8 +384,8 @@ function ProductForm({ initial, categories, onDone }) {
         <div className="col-span-2 border-t pt-4">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs uppercase tracking-widest text-[#4A5568]">Varian (Opsional)</div>
-              <p className="text-[11px] text-[#4A5568] mt-1">
+              <div className="text-xs uppercase tracking-widest text-muted-foreground">Varian (Opsional)</div>
+              <p className="text-[11px] text-muted-foreground mt-1">
                 Kalau produk punya pilihan (ukuran, warna, dll.), tambah varian di sini.
                 Kalau tidak, biarkan kosong dan pakai harga/stok utama di atas.
               </p>
@@ -449,7 +449,7 @@ function ProductForm({ initial, categories, onDone }) {
                   onClick={() => removeVariant(i)}
                   className="h-9"
                 >
-                  <Trash2 className="h-4 w-4 text-brand" />
+                  <Trash2 className="h-4 w-4 text-brand-ink" />
                 </Button>
               </div>
             ))}
@@ -468,7 +468,7 @@ function ProductForm({ initial, categories, onDone }) {
         </div>
       </div>
       <DialogFooter>
-        <Button data-testid="form-product-submit" type="submit" className="rounded-full bg-brand hover:bg-[#C9302C] text-white">
+        <Button data-testid="form-product-submit" type="submit" className="rounded-full bg-brand hover:bg-brand-hover text-white">
           {initial ? "Simpan Perubahan" : "Tambah Produk"}
         </Button>
       </DialogFooter>
@@ -504,20 +504,20 @@ function CategoriesTab() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 max-w-2xl">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6 max-w-2xl">
       <h2 className="font-heading text-xl font-semibold">Kategori Barang</h2>
       <form onSubmit={add} className="mt-4 flex gap-2">
-        <Input data-testid="category-input" placeholder="Nama kategori baru" value={name} onChange={(e) => setName(e.target.value)} className="rounded-full bg-[#FAF9F6] border-[#E2E8F0]" />
-        <Button data-testid="add-category-btn" type="submit" className="rounded-full bg-brand hover:bg-[#C9302C] text-white">
+        <Input data-testid="category-input" placeholder="Nama kategori baru" value={name} onChange={(e) => setName(e.target.value)} className="rounded-full bg-background border-border" />
+        <Button data-testid="add-category-btn" type="submit" className="rounded-full bg-brand hover:bg-brand-hover text-white">
           <Plus className="h-4 w-4 mr-1" /> Tambah
         </Button>
       </form>
       <ul className="mt-6 space-y-2">
-        {cats.length === 0 && <li className="text-sm text-[#4A5568]">Belum ada kategori.</li>}
+        {cats.length === 0 && <li className="text-sm text-muted-foreground">Belum ada kategori.</li>}
         {cats.map((c) => (
-          <li key={c.id} data-testid={`category-${c.id}`} className="flex items-center justify-between bg-[#FAF9F6] rounded-full px-4 py-2">
+          <li key={c.id} data-testid={`category-${c.id}`} className="flex items-center justify-between bg-background rounded-full px-4 py-2">
             <span className="text-sm font-medium">{c.name}</span>
-            <button onClick={() => remove(c.id)} data-testid={`delete-category-${c.id}`} className="text-[#4A5568] hover:text-brand">
+            <button onClick={() => remove(c.id)} data-testid={`delete-category-${c.id}`} className="text-muted-foreground hover:text-brand-ink">
               <Trash2 className="h-4 w-4" />
             </button>
           </li>
@@ -561,12 +561,12 @@ function CouponsTab() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 max-w-3xl">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6 max-w-3xl">
       <div className="flex items-center gap-2">
-        <BadgePercent className="h-5 w-5 text-brand" />
+        <BadgePercent className="h-5 w-5 text-brand-ink" />
         <h2 className="font-heading text-xl font-semibold">Kupon Diskon</h2>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568]">
+      <p className="mt-2 text-sm text-muted-foreground">
         Kupon berlaku <strong>universal</strong> untuk seluruh isi keranjang.
         Pembeli memasukkan kode di halaman keranjang.
       </p>
@@ -579,7 +579,7 @@ function CouponsTab() {
             placeholder="contoh: HEMAT10"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            className="mt-1 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="mt-1 rounded-full bg-background border-border"
             required
           />
         </div>
@@ -593,14 +593,14 @@ function CouponsTab() {
             placeholder="10"
             value={percent}
             onChange={(e) => setPercent(e.target.value)}
-            className="mt-1 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="mt-1 rounded-full bg-background border-border"
             required
           />
         </div>
         <Button
           data-testid="add-coupon-btn"
           type="submit"
-          className="rounded-full bg-brand hover:bg-[#C9302C] text-white h-10"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white h-10"
         >
           <Plus className="h-4 w-4 mr-1" /> Tambah
         </Button>
@@ -618,7 +618,7 @@ function CouponsTab() {
           <TableBody>
             {coupons.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3} className="text-center py-10 text-[#4A5568]">
+                <TableCell colSpan={3} className="text-center py-10 text-muted-foreground">
                   Belum ada kupon.
                 </TableCell>
               </TableRow>
@@ -634,7 +634,7 @@ function CouponsTab() {
                     variant="ghost"
                     onClick={() => remove(c.id)}
                   >
-                    <Trash2 className="h-4 w-4 text-brand" />
+                    <Trash2 className="h-4 w-4 text-brand-ink" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -650,14 +650,21 @@ function CouponsTab() {
 function SlidesTab() {
   const [images, setImages] = useState(["", "", ""]);
   const [uploading, setUploading] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
   const refs = [useRef(null), useRef(null), useRef(null)];
 
   useEffect(() => {
-    api.get("/slides").then((r) => {
-      const imgs = r.data.images || [];
-      while (imgs.length < 3) imgs.push("");
-      setImages(imgs.slice(0, 3));
+    let active = true;
+    api.get("/slides").then(({ data }) => {
+      if (!active) return;
+      const saved = Array.isArray(data?.images) ? data.images : [];
+      setImages(Array.from({ length: 3 }, (_, index) => saved[index] || ""));
+      setReady(true);
+    }).catch(() => {
+      if (active) toast.error("Foto galeri belum bisa dimuat");
     });
+    return () => { active = false; };
   }, []);
 
   const onUpload = async (idx, e) => {
@@ -668,38 +675,40 @@ function SlidesTab() {
       const fd = new FormData();
       fd.append("file", file);
       const res = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
-      const next = [...images];
-      next[idx] = res.data.url;
-      setImages(next);
+      setImages((current) => current.map((img, i) => i === idx ? res.data.url : img));
       toast.success(`Slide ${idx + 1} berhasil diunggah`);
     } catch {
       toast.error("Gagal mengunggah");
     } finally {
+      e.target.value = "";
       setUploading(null);
     }
   };
 
   const save = async () => {
+    setSaving(true);
     try {
       await api.put("/slides", { images });
       toast.success("Slider tersimpan");
     } catch {
       toast.error("Gagal menyimpan");
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <h2 className="font-heading text-xl font-semibold">Foto Slider Beranda</h2>
-      <p className="text-sm text-[#4A5568] mt-1">Unggah 3 foto toko offline. Akan berganti otomatis di beranda.</p>
+      <p className="text-sm text-muted-foreground mt-1">Unggah hingga 3 foto untuk galeri beranda. Kosongkan semua slot dan simpan untuk menyembunyikan galeri.</p>
       <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         {images.map((img, i) => (
-          <div key={i} data-testid={`slide-slot-${i}`} className="rounded-2xl border border-[#E2E8F0] overflow-hidden bg-[#FAF9F6]">
-            <div className="aspect-video bg-[#F3F1EC] flex items-center justify-center">
+          <div key={i} data-testid={`slide-slot-${i}`} className="rounded-2xl border border-border overflow-hidden bg-background">
+            <div className="aspect-video bg-muted flex items-center justify-center">
               {img ? (
                 <img src={resolveImageUrl(img)} alt={`slide ${i + 1}`} className="w-full h-full object-cover" />
               ) : (
-                <ImageIcon className="h-8 w-8 text-[#4A5568]/40" />
+                <ImageIcon className="h-8 w-8 text-muted-foreground/40" />
               )}
             </div>
             <div className="p-3">
@@ -709,19 +718,26 @@ function SlidesTab() {
                 onClick={() => refs[i].current?.click()}
                 variant="outline"
                 size="sm"
-                disabled={uploading === i}
+                disabled={!ready || saving || uploading !== null}
                 className="w-full rounded-full"
               >
                 <Upload className="h-3.5 w-3.5 mr-1" />
-                {uploading === i ? "Mengunggah…" : `Ganti Slide ${i + 1}`}
+                {uploading === i ? "Mengunggah…" : img ? "Ganti foto" : "Unggah foto"}
               </Button>
+              {img && (
+                <Button type="button" variant="ghost" size="sm" className="mt-1 w-full text-danger-ink"
+                  data-testid={`slide-remove-${i}`} disabled={!ready || saving || uploading !== null}
+                  onClick={() => setImages((current) => current.map((src, index) => index === i ? "" : src))}>
+                  Hapus foto
+                </Button>
+              )}
             </div>
           </div>
         ))}
       </div>
       <div className="mt-6 flex justify-end">
-        <Button data-testid="save-slides-btn" onClick={save} className="rounded-full bg-brand hover:bg-[#C9302C] text-white">
-          Simpan Slider
+        <Button data-testid="save-slides-btn" disabled={!ready || saving || uploading !== null} onClick={save} className="rounded-full bg-brand hover:bg-brand-hover text-white">
+          {saving ? "Menyimpan…" : "Simpan Slider"}
         </Button>
       </div>
     </div>
@@ -761,16 +777,16 @@ function MapsTab() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 max-w-3xl">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6 max-w-3xl">
       <div className="flex items-center gap-2">
-        <MapPin className="h-5 w-5 text-brand" />
+        <MapPin className="h-5 w-5 text-brand-ink" />
         <h2 className="font-heading text-xl font-semibold">Lokasi Toko di Beranda</h2>
       </div>
-      <p className="text-sm text-[#4A5568] mt-2 leading-relaxed">
+      <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
         Ganti peta yang tampil di halaman utama. Ikuti langkah berikut:
       </p>
-      <ol className="mt-3 text-sm text-[#4A5568] list-decimal pl-5 space-y-1.5">
-        <li>Buka <a href="https://maps.google.com" target="_blank" rel="noreferrer" className="text-brand underline">maps.google.com</a> di browser komputer/HP.</li>
+      <ol className="mt-3 text-sm text-muted-foreground list-decimal pl-5 space-y-1.5">
+        <li>Buka <a href="https://maps.google.com" target="_blank" rel="noreferrer" className="text-brand-ink underline">maps.google.com</a> di browser komputer/HP.</li>
         <li>Cari nama toko atau alamat lengkap toko Anda.</li>
         <li>Klik tombol <strong>Bagikan</strong> (Share) → tab <strong>Sematkan peta</strong> (Embed a map).</li>
         <li>Salin <strong>seluruh tag <code>&lt;iframe …&gt;</code></strong> ATAU hanya bagian <code>src="…"</code>.</li>
@@ -788,7 +804,7 @@ function MapsTab() {
             placeholder='<iframe src="https://www.google.com/maps/embed?pb=..." …></iframe>'
             className="mt-1 font-mono text-xs"
           />
-          <p className="mt-1 text-[11px] text-[#4A5568]">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Sistem akan otomatis mengambil bagian <code>src</code> dari kode iframe yang Anda paste.
           </p>
         </div>
@@ -807,7 +823,7 @@ function MapsTab() {
       {form.embed_url && (
         <div className="mt-6">
           <Label>Pratinjau</Label>
-          <div className="mt-2 aspect-video rounded-2xl border border-[#E2E8F0] overflow-hidden bg-[#F3F1EC]">
+          <div className="mt-2 aspect-video rounded-2xl border border-border overflow-hidden bg-muted">
             <iframe
               key={form.embed_url}
               title="Preview Maps"
@@ -825,7 +841,7 @@ function MapsTab() {
           data-testid="save-maps-btn"
           onClick={save}
           disabled={loading}
-          className="rounded-full bg-brand hover:bg-[#C9302C] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {loading ? "Menyimpan…" : "Simpan Lokasi"}
         </Button>
@@ -858,7 +874,7 @@ function AccountTab({ onUsernameChange }) {
 
   return (
     <div className="space-y-6 max-w-xl">
-      <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+      <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
         <h2 className="font-heading text-xl font-semibold">Ganti Username / Password</h2>
         <form onSubmit={submit} className="mt-5 space-y-4">
           <div>
@@ -873,7 +889,7 @@ function AccountTab({ onUsernameChange }) {
             <Label>Password Baru (opsional)</Label>
             <Input data-testid="acc-new-password" type="password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} className="mt-1" />
           </div>
-          <Button data-testid="acc-submit" type="submit" disabled={loading} className="rounded-full bg-brand hover:bg-[#C9302C] text-white">
+          <Button data-testid="acc-submit" type="submit" disabled={loading} className="rounded-full bg-brand hover:bg-brand-hover text-white">
             {loading ? "Menyimpan…" : "Simpan Perubahan"}
           </Button>
         </form>
@@ -925,12 +941,12 @@ function RecoveryKeySection() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex items-center gap-2">
-        <KeyRound className="h-5 w-5 text-brand" />
+        <KeyRound className="h-5 w-5 text-brand-ink" />
         <h2 className="font-heading text-xl font-semibold">Kode Pemulihan</h2>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
         Kalau lupa password, gunakan kode pemulihan untuk reset password tanpa hubungi admin.
         Simpan kode ini <strong>di tempat aman</strong> (catatan HP, email pribadi). Kode hanya
         bisa dilihat <strong>satu kali</strong>.
@@ -938,13 +954,13 @@ function RecoveryKeySection() {
 
       <div className="mt-4">
         <div className="inline-flex items-center gap-2 text-xs">
-          <span className="text-[#4A5568]">Status:</span>
+          <span className="text-muted-foreground">Status:</span>
           {status?.recovery_key_set ? (
-            <span className="inline-flex items-center gap-1 text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-medium">
+            <span className="inline-flex items-center gap-1 text-success-ink bg-success-soft px-2 py-0.5 rounded-full font-medium">
               <Check className="h-3 w-3" /> Aktif
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[#4A5568] bg-[#F3F1EC] px-2 py-0.5 rounded-full font-medium">
+            <span className="inline-flex items-center gap-1 text-muted-foreground bg-muted px-2 py-0.5 rounded-full font-medium">
               Belum diatur
             </span>
           )}
@@ -952,10 +968,10 @@ function RecoveryKeySection() {
       </div>
 
       {newKey && (
-        <div data-testid="recovery-key-display" className="mt-5 rounded-2xl border-2 border-dashed border-brand/40 bg-[#FAF9F6] p-5">
-          <div className="text-xs uppercase tracking-widest text-brand font-semibold">Kode pemulihan baru Anda</div>
+        <div data-testid="recovery-key-display" className="mt-5 rounded-2xl border-2 border-dashed border-brand/40 bg-background p-5">
+          <div className="text-xs uppercase tracking-widest text-brand-ink font-semibold">Kode pemulihan baru Anda</div>
           <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <code className="font-mono text-lg sm:text-xl font-bold tracking-wider text-[#1A202C] select-all break-all">
+            <code className="font-mono text-lg sm:text-xl font-bold tracking-wider text-foreground select-all break-all">
               {newKey}
             </code>
             <Button
@@ -969,7 +985,7 @@ function RecoveryKeySection() {
               {copied ? "Tersalin" : "Salin"}
             </Button>
           </div>
-          <p className="mt-3 text-xs text-brand font-medium">
+          <p className="mt-3 text-xs text-brand-ink font-medium">
             ⚠️ Simpan SEKARANG. Setelah halaman ini ditutup, kode tidak bisa dilihat lagi.
           </p>
         </div>
@@ -979,7 +995,7 @@ function RecoveryKeySection() {
         data-testid="generate-recovery-btn"
         onClick={generate}
         disabled={generating}
-        className="mt-5 rounded-full bg-[#1A202C] hover:bg-black text-white"
+        className="mt-5 rounded-full bg-strong hover:bg-strong-hover text-white"
       >
         <KeyRound className="h-4 w-4 mr-2" />
         {generating ? "Membuat…" : status?.recovery_key_set ? "Buat Kode Baru" : "Buat Kode Pemulihan"}

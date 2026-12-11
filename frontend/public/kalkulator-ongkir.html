@@ -9,16 +9,62 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+(() => {
+  const key = "lawanglimo-theme";
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+  let manualTheme;
+  function selectedTheme() {
+    try { return manualTheme || localStorage.getItem(key); } catch { return manualTheme; }
+  }
+  function applyTheme() {
+    const selected = selectedTheme();
+    const dark = selected === "dark" || (selected !== "light" && prefersDark.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const toggle = document.getElementById("calculator-theme");
+    if (toggle) toggle.textContent = dark ? "Mode terang" : "Mode gelap";
+  }
+  applyTheme();
+  prefersDark.addEventListener("change", applyTheme);
+  window.addEventListener("storage", (e) => {
+    if (e.key === key || e.key === null) {
+      manualTheme = undefined;
+      applyTheme();
+    }
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    applyTheme();
+    document.getElementById("calculator-theme").addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      try { localStorage.setItem(key, next); } catch { /* The in-page choice still applies. */ }
+      manualTheme = next;
+      applyTheme();
+    });
+  });
+})();
+</script>
 <style>
 :root{
-  --bg:#FAF9F6;
+  color-scheme:light;
+  --bg:#f4f7fc;
   --surface:#FFFFFF;
   --navy:#1E3A8A;
-  --navy-deep:#172554;
+  --action:#1e3a8a;
   --ink:#1A202C;
   --muted:#4A5568;
   --line:#E2E8F0;
   --tint:#EEF2FB;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0d1523;
+  --surface:#182235;
+  --navy:#a9c8ff;
+  --action:#203970;
+  --ink:#edf4ff;
+  --muted:#b0bfd8;
+  --line:#32415c;
+  --tint:#243352;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -35,6 +81,7 @@ body{
   display:grid;place-items:center;color:var(--navy);
   font:700 18px/1 'Outfit',system-ui,sans-serif;
 }
+.theme-toggle{margin-left:auto;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--navy);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .brand-name{font:600 17px/1.2 'Outfit',system-ui,sans-serif;color:var(--ink)}
 h1{
   font:700 clamp(28px,7vw,34px)/1.1 'Outfit',system-ui,sans-serif;
@@ -51,9 +98,9 @@ label{display:block;font-weight:600;margin-bottom:8px}
 .unit{position:relative}
 .unit input{
   width:100%;
-  border:1px solid #CBD5E1;border-radius:12px;
+  border:1px solid var(--line);border-radius:12px;
   padding:14px 52px 14px 14px;
-  font:inherit;font-size:18px;color:var(--ink);background:#fff;
+  font:inherit;font-size:18px;color:var(--ink);background:var(--surface);
 }
 .unit input::placeholder{color:#94A3B8}
 .unit input:focus-visible{outline:3px solid #BFD0F5;border-color:var(--navy)}
@@ -63,7 +110,7 @@ a{color:var(--navy)}
 a:focus-visible,button:focus-visible{outline:3px solid #BFD0F5;outline-offset:2px;border-radius:6px}
 .result{
   margin-top:22px;
-  background:var(--navy);
+  background:var(--action);
   color:#fff;
   border-radius:16px;
   padding:20px;
@@ -81,7 +128,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #BFD0F5;outline-offset:2p
   border-radius:12px;
   padding:14px;
   font-size:14px;
-  color:#26385F;
+  color:var(--ink);
 }
 .back{
   display:inline-block;margin-top:20px;
@@ -93,8 +140,9 @@ a:focus-visible,button:focus-visible{outline:3px solid #BFD0F5;outline-offset:2p
 <body>
 <main class="wrap">
   <div class="brand">
-    <div <a class="mark" aria-hidden="true">L</div>
-    <a class="back" href="/cart">Toko Lawanglimo</a>
+    <span class="mark" aria-hidden="true">L</span>
+    <a class="brand-name" href="/cart">Toko Lawanglimo</a>
+    <button type="button" id="calculator-theme" class="theme-toggle">Ganti tema</button>
   </div>
 
   <h1>Perkiraan ongkir</h1>

@@ -10,24 +10,24 @@ const APK_SHA256 = "";
 export default function DownloadPage() {
   return (
     <div data-testid="download-page" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-      <div className="text-center">
+      <div className="page-banner text-center">
         <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white mx-auto">
           <Smartphone className="h-6 w-6" />
         </div>
-        <div className="mt-4 text-xs uppercase tracking-widest text-[#4A5568]">
+        <div className="mt-4 text-xs uppercase tracking-widest text-muted-foreground">
           Aplikasi Android
         </div>
-        <h1 className="mt-2 font-heading text-4xl sm:text-5xl font-bold tracking-tight text-[#1A202C] leading-tight">
+        <h1 className="mt-2 font-heading text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-tight">
           Unduh Aplikasi {STORE_INFO.name}
         </h1>
-        <p className="mt-4 text-[#4A5568] leading-relaxed max-w-xl mx-auto">
+        <p className="mt-4 text-muted-foreground leading-relaxed max-w-xl mx-auto">
           Aplikasi Android untuk belanja di {STORE_INFO.name}. Kalau tidak ingin memasang
           aplikasi, Anda tetap bisa belanja langsung lewat website ini.
         </p>
       </div>
 
       {/* Download card */}
-      <div className="mt-10 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6 sm:p-10 text-center">
+      <div className="mt-10 rounded-3xl border border-border bg-card soft-shadow p-6 sm:p-10 text-center">
         <div>
           <a
             href="/assets/lawanglimo-1.1.apk"
@@ -36,28 +36,28 @@ export default function DownloadPage() {
           >
             <Button
               size="lg"
-              className="rounded-full h-14 px-8 bg-brand hover:bg-[#172554] text-white text-base font-semibold soft-shadow"
+              className="rounded-full min-h-12 px-3 sm:px-8 bg-brand hover:bg-brand-hover text-white text-base font-semibold soft-shadow"
             >
               <Download className="h-5 w-5 mr-2" />
               Unduh APK Lawanglimo 1.1
             </Button>
           </a>
-          <p className="mt-3 text-xs text-[#4A5568]">
+          <p className="mt-3 text-xs text-muted-foreground">
             Ukuran file ~9,48 MB · Android 6.0 atau lebih baru
           </p>
-          <p className="mt-1 text-xs text-[#4A5568]">
+          <p className="mt-1 text-xs text-muted-foreground">
             Unduh hanya dari website resmi ini.
           </p>
         </div>
 
         <div
           data-testid="apk-unverified-notice"
-          className="mt-8 mx-auto max-w-lg rounded-2xl bg-[#FAF9F6] border border-[#E2E8F0] p-4 text-left"
+          className="mt-8 mx-auto max-w-lg rounded-2xl bg-background border border-border p-4 text-left"
         >
           <div className="flex gap-3">
-            <Info className="h-5 w-5 text-[#4A5568] flex-shrink-0 mt-0.5" />
-            <div className="text-sm text-[#4A5568] leading-relaxed">
-              <p className="font-semibold text-[#1A202C]">Tentang peringatan keamanan</p>
+            <Info className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
+            <div className="text-sm text-muted-foreground leading-relaxed">
+              <p className="font-semibold text-foreground">Tentang peringatan keamanan</p>
               <p className="mt-1">
                 Aplikasi ini dibagikan di luar Google Play Store dan belum terdaftar di
                 Google. Karena itu, Android atau Play Protect bisa menampilkan peringatan
@@ -72,13 +72,13 @@ export default function DownloadPage() {
 
         {APK_SHA256 && (
           <div data-testid="apk-sha256" className="mt-6 mx-auto max-w-lg text-left">
-            <div className="text-xs uppercase tracking-widest text-[#4A5568]">
+            <div className="text-xs uppercase tracking-widest text-muted-foreground">
               Sidik jari file (SHA-256)
             </div>
-            <p className="mt-1 break-all rounded-xl bg-[#FAF9F6] border border-[#E2E8F0] px-3 py-2 font-mono text-[11px] text-[#1A202C]">
+            <p className="mt-1 break-all rounded-xl bg-background border border-border px-3 py-2 font-mono text-[11px] text-foreground">
               {APK_SHA256}
             </p>
-            <p className="mt-1 text-[11px] text-[#4A5568]">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               Bagi yang paham teknis, bandingkan dengan kode SHA-256 file yang Anda unduh.
             </p>
           </div>
@@ -88,7 +88,7 @@ export default function DownloadPage() {
       {/* Install instructions */}
       <div className="mt-10">
         <h2 className="font-heading text-xl font-semibold">Cara Install</h2>
-        <ol className="mt-3 space-y-2 text-sm text-[#4A5568] list-decimal pl-5">
+        <ol className="mt-3 space-y-2 text-sm text-muted-foreground list-decimal pl-5">
           <li>Klik tombol <strong>Unduh APK Lawanglimo</strong> di atas.</li>
           <li>Buka file APK yang sudah terunduh di HP Anda.</li>
           <li>
@@ -101,9 +101,9 @@ export default function DownloadPage() {
       </div>
 
       {/* Alternative */}
-      <div className="mt-8 rounded-2xl bg-[#FAF9F6] border border-[#E2E8F0] p-4">
-        <h3 className="font-semibold text-sm text-[#1A202C]">Tidak ingin memasang APK?</h3>
-        <p className="mt-1 text-sm text-[#4A5568] leading-relaxed">
+      <div className="mt-8 rounded-2xl bg-background border border-border p-4">
+        <h3 className="font-semibold text-sm text-foreground">Tidak ingin memasang APK?</h3>
+        <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
           Buka <strong>lawanglimo.shop</strong> di Chrome, ketuk menu titik tiga di kanan
           atas, lalu pilih <strong>Tambahkan ke layar utama</strong>. Pintasan toko akan
           muncul di HP Anda tanpa perlu memasang file apa pun.

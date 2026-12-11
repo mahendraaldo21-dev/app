@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import "./CommercePages.css";
 import { Link } from "react-router-dom";
 import { useCart } from "@/lib/cart";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
@@ -7,7 +8,7 @@ import { productPath } from "@/lib/seo";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Minus, Plus, Trash2, MessageCircle, BadgePercent, ShoppingBag, Truck, ImageOff, ZoomIn } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BadgePercent, ImageOff, MessageCircle, Minus, Plus, ReceiptText, ShoppingBag, Store, Trash2, Truck, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
 
 // Baris kupon di ringkasan: potongan, penjelasan kalau belum memenuhi syarat,
@@ -16,17 +17,17 @@ export function DiscountRows({ appliedDiscount, discountInfo, discountAmount }) 
   if (!appliedDiscount) return null;
   return (
     <>
-      <div className="flex justify-between text-brand">
+      <div className="flex justify-between text-brand-ink">
         <span>Kupon ({appliedDiscount.code} · {describeCoupon(appliedDiscount)})</span>
         <span data-testid="summary-discount">-{formatRupiah(discountAmount)}</span>
       </div>
       {discountInfo.reason ? (
-        <p data-testid="discount-reason" className="text-xs text-[#9B1C1C]">
+        <p data-testid="discount-reason" className="text-xs text-danger-ink">
           {discountInfo.reason}
         </p>
       ) : null}
       {discountInfo.capped ? (
-        <p data-testid="discount-capped" className="text-xs text-[#4A5568]">
+        <p data-testid="discount-capped" className="text-xs text-muted-foreground">
           Potongan sudah mencapai batas maksimal kupon.
         </p>
       ) : null}
@@ -136,229 +137,153 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div data-testid="cart-page" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-        <ShoppingBag className="mx-auto h-12 w-12 text-[#4A5568]/50" />
-        <h2 className="font-heading text-3xl font-semibold mt-4">Keranjang masih kosong</h2>
-        <p className="mt-2 text-[#4A5568]">Yuk pilih barang dulu sebelum checkout.</p>
-        <Link to="/shop">
-          <Button data-testid="empty-cart-shop-btn" className="mt-6 rounded-full bg-brand hover:bg-[#172554] text-white">
-            Mulai Belanja
+      <div data-testid="cart-page" className="store-wrap commerce-page">
+        <section className="checkout-empty">
+          <span className="checkout-icon"><ShoppingBag size={25} aria-hidden="true" /></span>
+          <h1>Keranjang masih kosong</h1>
+          <p>Pilih barang di katalog untuk mulai belanja.</p>
+          <Button asChild className="bg-brand hover:bg-brand-hover text-white">
+            <Link to="/shop" data-testid="empty-cart-shop-btn">Lihat katalog <ArrowRight size={17} aria-hidden="true" /></Link>
           </Button>
-        </Link>
+        </section>
       </div>
     );
   }
 
+  const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
+  const isDelivery = deliveryMethod === "delivery";
+
   return (
-    <div data-testid="cart-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <h1 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight">Keranjang Belanja</h1>
-
-      <div className="mt-8 grid lg:grid-cols-[1.5fr_1fr] gap-8 items-start">
-        {/* Items */}
-        <div className="space-y-3">
-          {items.map((it) => (
-            <div
-              key={it.id}
-              data-testid={`cart-item-${it.id}`}
-              className="bg-white rounded-2xl border border-[#E2E8F0] soft-shadow p-4 flex gap-4"
-            >
-              <CartItemThumb
-                item={it}
-                onZoom={(index) => setZoomState({ product: it, index })}
-              />
-              <div className="flex-1 min-w-0">
-                <Link
-                  to={productPath({
-                    id: it.product_id || String(it.id).split("::")[0],
-                    name: it.name,
-                  })}
-                  className="font-semibold text-[#1A202C] hover:text-[#1E3A8A] line-clamp-1 transition-colors"
-                >
-                  {it.name}
-                </Link>
-                {it.variant_name && (
-                  <div className="mt-0.5 text-xs text-[#4A5568]">
-                    {it.variant_label || "Varian"}: <span className="font-medium text-[#1A202C]">{it.variant_name}</span>
-                  </div>
-                )}
-                <div className="mt-1 font-heading font-bold">{formatRupiah(it.price)}</div>
-                <div className="mt-2 flex items-center gap-2">
-                  <button
-                    data-testid={`qty-dec-${it.id}`}
-                    onClick={() => updateQty(it.id, it.qty - 1)}
-                    className="h-8 w-8 rounded-full border border-[#E2E8F0] inline-flex items-center justify-center hover:border-[#1A202C]"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span data-testid={`qty-${it.id}`} className="w-8 text-center font-medium">{it.qty}</span>
-                  <button
-                    data-testid={`qty-inc-${it.id}`}
-                    onClick={() => updateQty(it.id, it.qty + 1)}
-                    className="h-8 w-8 rounded-full border border-[#E2E8F0] inline-flex items-center justify-center hover:border-[#1A202C]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    data-testid={`remove-item-${it.id}`}
-                    onClick={() => removeItem(it.id)}
-                    className="ml-auto text-[#4A5568] hover:text-brand inline-flex items-center gap-1 text-sm"
-                  >
-                    <Trash2 className="h-4 w-4" /> Hapus
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  data-testid={`note-input-${it.id}`}
-                  placeholder="Catatan barang ini (warna, ukuran, dll.)"
-                  value={notes[it.id] || ""}
-                  onChange={(e) => setNote(it.id, e.target.value)}
-                  maxLength={150}
-                  className="mt-3 w-full rounded-full border border-[#E2E8F0] bg-[#FAF9F6] px-4 py-2 text-sm outline-none focus:border-[#1A202C]"
-                />
-              </div>
-            </div>
-          ))}
-
-          <button
-            data-testid="clear-cart-btn"
-            onClick={clearCart}
-            className="mt-2 text-sm text-[#4A5568] hover:text-brand"
-          >
-            Kosongkan keranjang
-          </button>
+    <div data-testid="cart-page" className="store-wrap commerce-page">
+      <header className="commerce-hero">
+        <div>
+          <p className="commerce-hero-location">Pesanan Lawanglimo</p>
+          <h1>Keranjang belanja</h1>
+          <p className="commerce-hero-description">Periksa barang dan pilih cara pengambilan sebelum pesan lewat WhatsApp.</p>
         </div>
+        <Link to="/shop" className="commerce-hero-link">
+          <ArrowLeft size={18} aria-hidden="true" /> Lanjut belanja
+        </Link>
+      </header>
 
-        {/* Summary */}
-        <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 sticky top-24">
-          <h2 className="font-heading text-xl font-semibold">Ringkasan</h2>
-
-          <div className="mt-5">
-            <label className="text-xs uppercase tracking-widest text-[#4A5568] flex items-center gap-1.5">
-              <BadgePercent className="h-3.5 w-3.5" />
-              Kode Kupon
-            </label>
-            <div className="mt-2 flex gap-2">
-              <Input
-                data-testid="discount-input"
-                placeholder="Masukkan kode"
-                value={discountCode}
-                onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
-                className="rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
-                disabled={!!appliedDiscount}
-              />
-              {appliedDiscount ? (
-                <Button
-                  data-testid="remove-discount-btn"
-                  onClick={removeDiscount}
-                  variant="outline"
-                  className="rounded-full"
-                >
-                  Hapus
-                </Button>
-              ) : (
-                <Button
-                  data-testid="apply-discount-btn"
-                  onClick={applyDiscount}
-                  disabled={checking}
-                  className="rounded-full bg-[#1A202C] hover:bg-black text-white"
-                >
-                  {checking ? "Cek…" : "Pakai"}
-                </Button>
-              )}
+      <div className="checkout-layout">
+        <div className="checkout-content">
+          <section className="checkout-panel" aria-labelledby="checkout-items-title">
+            <div className="checkout-panel-heading">
+              <span className="checkout-icon"><ShoppingBag size={19} aria-hidden="true" /></span>
+              <div><h2 id="checkout-items-title">Barang pesanan</h2><p>{itemCount} barang</p></div>
             </div>
-          </div>
 
-          <div className="mt-6 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-[#4A5568]">Subtotal</span>
-              <span data-testid="summary-subtotal" className="font-medium">{formatRupiah(subtotal)}</span>
-            </div>
-            <DiscountRows
-              appliedDiscount={appliedDiscount}
-              discountInfo={discountInfo}
-              discountAmount={discountAmount}
-            />
-            <div className="border-t border-[#E2E8F0] pt-3 flex justify-between text-base">
-              <span className="font-heading font-semibold">Total</span>
-              <span data-testid="summary-total" className="font-heading font-bold text-lg">{formatRupiah(total)}</span>
-            </div>
-          </div>
+            <ul className="checkout-items">
+              {items.map((it) => (
+                <li key={it.id} data-testid={`cart-item-${it.id}`} className="checkout-item">
+                  <CartItemThumb item={it} onZoom={(index) => setZoomState({ product: it, index })} />
+                  <div className="checkout-item-info">
+                    <Link to={productPath({ id: it.product_id || String(it.id).split("::")[0], name: it.name })}
+                      className="checkout-item-name">{it.name}</Link>
+                    {it.variant_name && <p>{it.variant_label || "Varian"} · {it.variant_name}</p>}
+                    <p>{formatRupiah(it.price)} / barang</p>
+                  </div>
+                  <span className="checkout-line-total">{formatRupiah(it.price * it.qty)}</span>
+                  <div className="checkout-item-controls">
+                    <div className="checkout-quantity" role="group" aria-label={`Jumlah ${it.name}`}>
+                      <button type="button" data-testid={`qty-dec-${it.id}`} aria-label="Kurangi jumlah"
+                        onClick={() => updateQty(it.id, it.qty - 1)}><Minus size={15} aria-hidden="true" /></button>
+                      <span data-testid={`qty-${it.id}`} aria-live="polite">{it.qty}</span>
+                      <button type="button" data-testid={`qty-inc-${it.id}`} aria-label="Tambah jumlah"
+                        onClick={() => updateQty(it.id, it.qty + 1)}><Plus size={15} aria-hidden="true" /></button>
+                    </div>
+                    <button type="button" data-testid={`remove-item-${it.id}`} onClick={() => removeItem(it.id)}
+                      className="checkout-remove" aria-label={`Hapus ${it.name}`}>
+                      <Trash2 size={15} aria-hidden="true" /> Hapus
+                    </button>
+                  </div>
+                  <Input type="text" data-testid={`note-input-${it.id}`} aria-label={`Catatan untuk ${it.name}`}
+                    placeholder="Catatan barang (opsional)" value={notes[it.id] || ""}
+                    onChange={(e) => setNote(it.id, e.target.value)} maxLength={150} className="checkout-note" />
+                </li>
+              ))}
+            </ul>
 
-          <div className="mt-6">
-            <label className="text-xs uppercase tracking-widest text-[#4A5568] flex items-center gap-1.5">
-              <Truck className="h-3.5 w-3.5" />
-              Pengambilan Barang
-            </label>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="delivery-pickup-btn"
-                onClick={() => setDeliveryMethod("pickup")}
-                className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
-                  deliveryMethod === "pickup"
-                    ? "bg-brand text-white border-transparent"
-                    : "border-[#E2E8F0] text-[#1A202C] hover:border-[#1A202C]"
-                }`}
-              >
-                Ambil di toko
+            <button type="button" data-testid="clear-cart-btn" onClick={clearCart} className="checkout-clear">
+              Kosongkan keranjang
+            </button>
+          </section>
+
+          <section className="checkout-panel" aria-labelledby="checkout-delivery-title">
+            <div className="checkout-panel-heading">
+              <span className="checkout-icon"><Truck size={19} aria-hidden="true" /></span>
+              <h2 id="checkout-delivery-title">Pengambilan barang</h2>
+            </div>
+            <div className="checkout-methods" role="group" aria-label="Cara pengambilan">
+              <button type="button" data-testid="delivery-pickup-btn" aria-pressed={!isDelivery} onClick={() => setDeliveryMethod("pickup")}>
+                <Store size={19} aria-hidden="true" /><span>Ambil di toko</span>
               </button>
-              <button
-                type="button"
-                data-testid="delivery-send-btn"
-                onClick={() => setDeliveryMethod("delivery")}
-                className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
-                  deliveryMethod === "delivery"
-                    ? "bg-brand text-white border-transparent"
-                    : "border-[#E2E8F0] text-[#1A202C] hover:border-[#1A202C]"
-                }`}
-              >
-                Diantar
+              <button type="button" data-testid="delivery-send-btn" aria-pressed={isDelivery} onClick={() => setDeliveryMethod("delivery")}>
+                <Truck size={19} aria-hidden="true" /><span>Diantar</span>
               </button>
             </div>
-            <Input
-              data-testid="customer-name-input"
-              placeholder={deliveryMethod === "delivery" ? "Nama penerima" : "Nama (opsional)"}
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              className="mt-3 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
-            />
-            {deliveryMethod === "delivery" && (
+            <label className="checkout-field">
+              <span>{isDelivery ? "Nama penerima" : "Nama (opsional)"}</span>
+              <Input data-testid="customer-name-input" autoComplete="name" aria-required={isDelivery}
+                placeholder="Masukkan nama" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+            </label>
+            {isDelivery && (
               <>
-                <textarea
-                  data-testid="address-input"
-                  placeholder="Alamat lengkap pengiriman"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  rows={3}
-                  className="mt-3 w-full rounded-2xl bg-[#FAF9F6] border border-[#E2E8F0] px-4 py-3 text-sm outline-none focus:border-[#1A202C]"
-                />
-                <p className="mt-1 text-[11px] text-[#4A5568]">
-                  Ongkos kirim akan dikonfirmasi admin lewat WhatsApp.
-                  <a
-                    href="/kalkulator-ongkir.html"
-                    target="_blank"
-                    rel="noreferrer"
-                    data-testid="ongkir-calc-link"
-                    className="mt-1 block text-xs font-medium text-brand underline underline-offset-2"
-                  >
-                    Hitung perkiraan ongkir
+                <label className="checkout-field">
+                  <span>Alamat lengkap</span>
+                  <textarea data-testid="address-input" placeholder="Nama jalan, nomor rumah, dan patokan"
+                    aria-required="true" autoComplete="street-address" value={address}
+                    onChange={(e) => setAddress(e.target.value)} rows={3} />
+                </label>
+                <p className="checkout-hint">
+                  Ongkir dikonfirmasi admin lewat WhatsApp.
+                  <a href="/kalkulator-ongkir.html" target="_blank" rel="noreferrer" data-testid="ongkir-calc-link">
+                    Hitung perkiraan ongkir <ArrowUpRight size={14} aria-hidden="true" />
                   </a>
                 </p>
               </>
             )}
-          </div>
-          <Button
-            data-testid="checkout-wa-btn"
-            onClick={checkout}
-            className="mt-6 w-full h-12 rounded-full bg-wa hover:bg-[#1FAE56] text-white font-semibold text-base"
-          >
-            <MessageCircle className="mr-2 h-5 w-5" />
-            Checkout via WhatsApp
-          </Button>
-          <p className="mt-3 text-[11px] text-[#4A5568] text-center">
-            Pesananmu akan dikirim ke admin via WhatsApp untuk konfirmasi.
-          </p>
+          </section>
         </div>
+
+        <aside className="checkout-panel checkout-summary" aria-labelledby="checkout-summary-title">
+          <div className="checkout-panel-heading">
+            <span className="checkout-icon"><ReceiptText size={19} aria-hidden="true" /></span>
+            <h2 id="checkout-summary-title">Ringkasan pesanan</h2>
+          </div>
+
+          <label htmlFor="checkout-coupon" className="checkout-coupon-label">
+            <BadgePercent size={17} aria-hidden="true" /> Kode kupon
+          </label>
+          <div className="checkout-coupon">
+            <Input id="checkout-coupon" data-testid="discount-input" placeholder="Masukkan kode" value={discountCode}
+              onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} disabled={!!appliedDiscount} />
+            {appliedDiscount ? (
+              <Button data-testid="remove-discount-btn" onClick={removeDiscount} variant="outline">Hapus</Button>
+            ) : (
+              <Button data-testid="apply-discount-btn" onClick={applyDiscount} disabled={checking}
+                className="bg-brand hover:bg-brand-hover text-white">{checking ? "Cek…" : "Pakai"}</Button>
+            )}
+          </div>
+
+          <div className="checkout-prices">
+            <div className="checkout-subtotal">
+              <span>Subtotal barang</span>
+              <strong data-testid="summary-subtotal">{formatRupiah(subtotal)}</strong>
+            </div>
+            <DiscountRows appliedDiscount={appliedDiscount} discountInfo={discountInfo} discountAmount={discountAmount} />
+            <div className="checkout-total">
+              <div><strong>Total belanja</strong>{isDelivery && <p>Belum termasuk ongkir</p>}</div>
+              <strong data-testid="summary-total" aria-live="polite">{formatRupiah(total)}</strong>
+            </div>
+          </div>
+
+          <Button data-testid="checkout-wa-btn" onClick={checkout} className="checkout-wa bg-wa text-white">
+            <MessageCircle size={19} aria-hidden="true" /> Pesan lewat WhatsApp
+          </Button>
+          <p className="checkout-summary-note">Admin akan mengonfirmasi pesanan lewat chat.</p>
+        </aside>
       </div>
 
       <ImageZoomDialog state={zoomState} onClose={() => setZoomState(null)} />
@@ -379,9 +304,9 @@ function CartItemThumb({ item, onZoom }) {
   }, [resolvedSrc]);
 
   return (
-    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F3F1EC] flex-shrink-0 relative group">
+    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-muted flex-shrink-0 relative group">
       {!resolvedSrc || failed ? (
-        <div className="w-full h-full flex items-center justify-center text-[#4A5568]/50">
+        <div className="w-full h-full flex items-center justify-center text-muted-foreground/50">
           <ImageOff className="h-4 w-4" strokeWidth={1.5} />
         </div>
       ) : (
@@ -391,7 +316,7 @@ function CartItemThumb({ item, onZoom }) {
             data-testid={`cart-image-zoom-trigger-${item.id}`}
             onClick={() => onZoom(safeIndex)}
             aria-label={`Perbesar gambar ${item.name}`}
-            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-inset"
+            className="block w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <img
               src={resolvedSrc}

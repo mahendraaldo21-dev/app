@@ -1,67 +1,53 @@
 import React from "react";
 import { Link, NavLink } from "react-router-dom";
-import { ShoppingCart } from "lucide-react";
+import { MapPin, Moon, ShoppingBag, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useCart } from "@/lib/cart";
 import { STORE_INFO } from "@/lib/api";
 
+const links = [
+  ["/", "Beranda", "nav-home"],
+  ["/shop", "Katalog", "nav-shop"],
+  ["/cek-pesanan", "Cek pesanan", "nav-track"],
+  ["/download", "Aplikasi", "nav-download"],
+];
+
 export default function Navbar() {
   const { count } = useCart();
+  const { resolvedTheme, setTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  const themeLabel = dark ? "Aktifkan mode terang" : "Aktifkan mode gelap";
+
   return (
-    <header
-      data-testid="navbar"
-      className="sticky top-0 z-40 bg-[#FAF9F6]/85 backdrop-blur border-b border-[#E2E8F0]"
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <Link to="/" data-testid="nav-logo" className="flex items-center gap-3 group">
-          <img
-            src="/assets/logo.png"
-            alt="Toko Lawanglimo"
-            className="h-10 w-10 object-contain"
-          />
-          <div className="leading-tight">
-            <div className="font-heading text-lg font-bold tracking-tight text-[#1A2F5A]">
-              {STORE_INFO.name}
-            </div>
-            <div className="text-[10px] uppercase tracking-widest text-[#4A5568]">
-              Alat Rumah Tangga
-            </div>
-          </div>
+    <header data-testid="navbar" className="store-header">
+      <div className="store-bar">
+        <div className="store-wrap">
+          <span><MapPin size={14} aria-hidden="true" /> Ambarawa, Jawa Tengah</span>
+          <a href={`https://wa.me/${STORE_INFO.phone_wa}`} target="_blank" rel="noreferrer">Hubungi toko</a>
+        </div>
+      </div>
+      <div className="store-wrap store-nav">
+        <Link to="/" data-testid="nav-logo" className="store-brand">
+          <img src="/assets/logo.png" alt="" width="42" height="42" />
+          <span>Lawanglimo</span>
         </Link>
-
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-          <NavLink to="/" data-testid="nav-home" className={({ isActive }) =>
-            `transition-colors ${isActive ? "text-brand" : "text-[#1A202C] hover:text-brand"}`
-          }>
-            Beranda
-          </NavLink>
-          <NavLink to="/shop" data-testid="nav-shop" className={({ isActive }) =>
-            `transition-colors ${isActive ? "text-brand" : "text-[#1A202C] hover:text-brand"}`
-          }>
-            Belanja
-          </NavLink>
-          <NavLink to="/download" data-testid="nav-download" className={({ isActive }) =>
-            `transition-colors ${isActive ? "text-brand" : "text-[#1A202C] hover:text-brand"}`
-          }>
-            Download
-          </NavLink>
+        <nav aria-label="Navigasi utama" className="store-nav-links">
+          {links.map(([to, label, id]) => (
+            <NavLink to={to} end={to === "/"} key={to} data-testid={id}>{label}</NavLink>
+          ))}
         </nav>
-
-        <Link
-          to="/cart"
-          data-testid="nav-cart"
-          className="relative inline-flex items-center gap-2 rounded-full bg-[#1A202C] text-white px-4 py-2 text-sm font-medium hover:bg-black transition-colors"
-        >
-          <ShoppingCart className="h-4 w-4" />
-          <span>Keranjang</span>
-          {count > 0 && (
-            <span
-              data-testid="cart-count"
-              className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold px-1"
-            >
-              {count}
-            </span>
-          )}
-        </Link>
+        <div className="store-nav-actions">
+          <button type="button" className="store-theme" data-testid="theme-toggle" title={themeLabel}
+            aria-label={themeLabel} onClick={() => setTheme(dark ? "light" : "dark")}>
+            {dark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+          <Link to="/cart" data-testid="nav-cart" className="store-cart"
+            aria-label={count ? `Keranjang, ${count} barang` : "Keranjang"}>
+            <ShoppingBag size={18} aria-hidden="true" />
+            <span className="store-cart-label">Keranjang</span>
+            {count > 0 && <span data-testid="cart-count" className="store-count">{count}</span>}
+          </Link>
+        </div>
       </div>
     </header>
   );

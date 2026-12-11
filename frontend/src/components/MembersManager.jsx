@@ -63,21 +63,21 @@ export function buildMemberPayload(form, isEdit) {
 // ===== Daftar member (tampilan saja) =====
 export function MembersView({ members, loading, onAdd, onEdit, onBalance, onToggle, onDelete }) {
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-brand" />
+          <Users className="h-5 w-5 text-brand-ink" />
           <h2 className="font-heading text-xl font-semibold">Member dan Afiliasi</h2>
         </div>
         <Button
           data-testid="add-member-btn"
           onClick={onAdd}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           <Plus className="h-4 w-4 mr-1" /> Tambah Member
         </Button>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
         Tiap member punya <strong>kode afiliasi</strong> yang bekerja sebagai kupon untuk pembeli.
         Saat pesanan berstatus <strong>Selesai</strong> dan kode itu dicantumkan di tab{" "}
         <strong>Pesanan</strong>, komisi member dihitung otomatis. Catat uang yang sudah dikirim
@@ -101,7 +101,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
           <TableBody>
             {members.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-[#4A5568]">
+                <TableCell colSpan={8} className="text-center py-10 text-muted-foreground">
                   {loading ? "Memuat member…" : "Belum ada member."}
                 </TableCell>
               </TableRow>
@@ -112,7 +112,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                 <TableRow key={m.id} data-testid={`member-row-${m.id}`}>
                   <TableCell>
                     <div className="font-medium">{m.name}</div>
-                    <div className="text-xs text-[#4A5568]">ID: {m.member_id}</div>
+                    <div className="text-xs text-muted-foreground">ID: {m.member_id}</div>
                   </TableCell>
                   <TableCell>
                     <code className="font-mono font-semibold">{m.referral_code}</code>
@@ -120,7 +120,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                   <TableCell className="whitespace-nowrap text-sm">
                     {describeCoupon(m.coupon)}
                     {min > 0 ? (
-                      <div className="text-xs text-[#4A5568]">min. belanja {formatRupiah(min)}</div>
+                      <div className="text-xs text-muted-foreground">min. belanja {formatRupiah(min)}</div>
                     ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">{commissionText(m)}</TableCell>
@@ -132,15 +132,15 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                       {formatRupiah(m.stats.balance)}
                     </div>
                     {m.stats.can_withdraw ? (
-                      <div className="text-xs text-[#1E6B3A]">bisa dicairkan</div>
+                      <div className="text-xs text-success-ink">bisa dicairkan</div>
                     ) : null}
                   </TableCell>
                   <TableCell>
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                         m.active === false
-                          ? "bg-[#F3F1EC] text-[#4A5568]"
-                          : "bg-[#E6F4EA] text-[#1E6B3A]"
+                          ? "bg-muted text-muted-foreground"
+                          : "bg-success-soft text-success-ink"
                       }`}
                     >
                       {m.active === false ? "Nonaktif" : "Aktif"}
@@ -180,7 +180,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                       title="Hapus"
                       onClick={() => onDelete(m)}
                     >
-                      <Trash2 className="h-4 w-4 text-brand" />
+                      <Trash2 className="h-4 w-4 text-brand-ink" />
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -285,7 +285,7 @@ export function MemberForm({ initial, onDone }) {
           />
         </div>
         {isEdit ? (
-          <p className="col-span-2 -mt-1 text-[11px] text-[#4A5568]">
+          <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">
             ID dan kode afiliasi tidak bisa diubah. Mengisi reset password akan mengeluarkan member
             dari sesi login yang sedang aktif.
           </p>
@@ -293,7 +293,7 @@ export function MemberForm({ initial, onDone }) {
       </div>
 
       <div>
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Diskon untuk pembeli</div>
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Diskon untuk pembeli</div>
         <div className="mt-2 grid grid-cols-3 gap-3">
           <div>
             <Label>Persen (%)</Label>
@@ -336,7 +336,7 @@ export function MemberForm({ initial, onDone }) {
       </div>
 
       <div>
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Komisi untuk member</div>
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Komisi untuk member</div>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <div>
             <Label>Jenis komisi</Label>
@@ -387,7 +387,7 @@ export function MemberForm({ initial, onDone }) {
             />
           </div>
         </div>
-        <p className="mt-2 text-[11px] text-[#4A5568]">
+        <p className="mt-2 text-[11px] text-muted-foreground">
           Komisi dihitung dari kolom <strong>Total</strong> pesanan (isi dengan jumlah yang dibayar
           pembeli setelah diskon) dan hanya untuk pesanan berstatus Selesai. Mengubah aturan tidak
           mengubah komisi pesanan yang sudah selesai.
@@ -399,7 +399,7 @@ export function MemberForm({ initial, onDone }) {
           data-testid="form-member-submit"
           type="submit"
           disabled={saving}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : isEdit ? "Simpan Perubahan" : "Tambah Member"}
         </Button>
@@ -414,34 +414,34 @@ export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, s
   return (
     <div data-testid="balance-panel">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Saldo</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Saldo</div>
           <div data-testid="panel-balance" className="font-heading text-lg font-bold">{formatRupiah(s.balance)}</div>
         </div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Dalam proses (perkiraan)</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Dalam proses (perkiraan)</div>
           <div className="font-heading text-lg font-bold">{formatRupiah(s.commission_pending)}</div>
         </div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Total komisi</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Total komisi</div>
           <div className="font-heading text-lg font-bold">{formatRupiah(s.commission_earned)}</div>
         </div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Sudah dibayar</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Sudah dibayar</div>
           <div className="font-heading text-lg font-bold">{formatRupiah(s.paid)}</div>
         </div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Penyesuaian</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Penyesuaian</div>
           <div className="font-heading text-lg font-bold">{formatRupiah(s.adjustments)}</div>
         </div>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-3">
-          <div className="text-xs text-[#4A5568]">Minimal pencairan</div>
+        <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Minimal pencairan</div>
           <div className="font-heading text-lg font-bold">{formatRupiah(s.min_payout)}</div>
         </div>
       </div>
 
-      <form onSubmit={onSubmit} className="mt-5 rounded-2xl border border-[#E2E8F0] p-4">
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Catat transaksi</div>
+      <form onSubmit={onSubmit} className="mt-5 rounded-2xl border border-border p-4">
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Catat transaksi</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr]">
           <div>
             <Label>Jenis</Label>
@@ -478,11 +478,11 @@ export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, s
           </div>
         </div>
         {form.kind === "adjustment" ? (
-          <p className="mt-2 text-[11px] text-[#4A5568]">
+          <p className="mt-2 text-[11px] text-muted-foreground">
             Angka positif menambah saldo, angka negatif (contoh -20000) mengurangi saldo.
           </p>
         ) : (
-          <p className="mt-2 text-[11px] text-[#4A5568]">
+          <p className="mt-2 text-[11px] text-muted-foreground">
             Pencairan tidak bisa melebihi saldo. Catat setelah uangnya benar-benar dikirim.
           </p>
         )}
@@ -490,18 +490,18 @@ export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, s
           data-testid="ledger-submit"
           type="submit"
           disabled={saving}
-          className="mt-3 rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="mt-3 rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : "Simpan"}
         </Button>
       </form>
 
       <div className="mt-5">
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Riwayat</div>
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Riwayat</div>
         {detail.ledger.length === 0 ? (
-          <p data-testid="ledger-empty" className="mt-2 text-sm text-[#4A5568]">Belum ada catatan.</p>
+          <p data-testid="ledger-empty" className="mt-2 text-sm text-muted-foreground">Belum ada catatan.</p>
         ) : (
-          <ul data-testid="ledger-list" className="mt-2 divide-y divide-[#E2E8F0] text-sm">
+          <ul data-testid="ledger-list" className="mt-2 divide-y divide-border text-sm">
             {detail.ledger.map((e) => (
               <li key={e.id} className="flex items-start justify-between gap-3 py-2.5">
                 <div>
@@ -512,7 +512,7 @@ export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, s
                       {formatRupiah(e.amount)}
                     </span>
                   </div>
-                  <div className="text-xs text-[#4A5568]">
+                  <div className="text-xs text-muted-foreground">
                     {formatDate(e.created_at)}
                     {e.note ? ` · ${e.note}` : ""}
                   </div>
@@ -525,7 +525,7 @@ export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, s
                   title="Hapus catatan"
                   onClick={() => onDeleteEntry(e)}
                 >
-                  <Trash2 className="h-4 w-4 text-brand" />
+                  <Trash2 className="h-4 w-4 text-brand-ink" />
                 </Button>
               </li>
             ))}
@@ -584,7 +584,7 @@ function BalanceDialogBody({ memberPk, onChanged }) {
     }
   };
 
-  if (!detail) return <p className="py-6 text-center text-sm text-[#4A5568]">Memuat…</p>;
+  if (!detail) return <p className="py-6 text-center text-sm text-muted-foreground">Memuat…</p>;
   return (
     <BalancePanel
       detail={detail}

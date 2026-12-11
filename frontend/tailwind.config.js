@@ -13,8 +13,20 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)'
       },
       colors: {
+        brand: 'hsl(var(--primary) / <alpha-value>)',
+        'brand-ink': 'hsl(var(--brand-ink) / <alpha-value>)',
+        'brand-hover': 'hsl(var(--brand-hover) / <alpha-value>)',
+        strong: 'hsl(var(--strong) / <alpha-value>)',
+        'strong-hover': 'hsl(var(--strong-hover) / <alpha-value>)',
+        'danger-ink': 'hsl(var(--danger-ink) / <alpha-value>)',
+        'danger-soft': 'hsl(var(--danger-soft) / <alpha-value>)',
+        'danger-line': 'hsl(var(--danger-line) / <alpha-value>)',
+        'success-ink': 'hsl(var(--success-ink) / <alpha-value>)',
+        'success-soft': 'hsl(var(--success-soft) / <alpha-value>)',
+        'gold-ink': 'hsl(var(--gold-ink) / <alpha-value>)',
+        'gold-soft': 'hsl(var(--gold-soft) / <alpha-value>)',
         background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
+        foreground: 'hsl(var(--foreground) / <alpha-value>)',
         card: {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))'
@@ -33,19 +45,19 @@ module.exports = {
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
-          foreground: 'hsl(var(--muted-foreground))'
+          foreground: 'hsl(var(--muted-foreground) / <alpha-value>)'
         },
         accent: {
-          DEFAULT: 'hsl(var(--accent))',
+          DEFAULT: 'hsl(var(--accent) / <alpha-value>)',
           foreground: 'hsl(var(--accent-foreground))'
         },
         destructive: {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))'
         },
-        border: 'hsl(var(--border))',
+        border: 'hsl(var(--border) / <alpha-value>)',
         input: 'hsl(var(--input))',
-        ring: 'hsl(var(--ring))',
+        ring: 'hsl(var(--ring) / <alpha-value>)',
         chart: {
           '1': 'hsl(var(--chart-1))',
           '2': 'hsl(var(--chart-2))',

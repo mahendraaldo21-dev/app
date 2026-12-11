@@ -51,10 +51,10 @@ function errorMessage(e) {
 function StatusBadge({ status }) {
   const style =
     status === "Dibatalkan"
-      ? "bg-[#FDECEC] text-[#9B1C1C]"
+      ? "bg-danger-soft text-danger-ink"
       : status === "Selesai"
-      ? "bg-[#E6F4EA] text-[#1E6B3A]"
-      : "bg-[#E4EBFA] text-[#172554]";
+      ? "bg-success-soft text-success-ink"
+      : "bg-accent text-brand-ink";
   return (
     <span
       data-testid="order-status"
@@ -92,23 +92,23 @@ export function OrderResult({ order }) {
   return (
     <div
       data-testid="order-result"
-      className="mt-8 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6 sm:p-8"
+      className="mt-8 rounded-3xl border border-border bg-card soft-shadow p-6 sm:p-8"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs uppercase tracking-widest text-[#4A5568]">Kode pesanan</div>
-          <div data-testid="order-code" className="mt-1 font-mono text-lg font-semibold text-[#1A202C]">
+          <div className="text-xs uppercase tracking-widest text-muted-foreground">Kode pesanan</div>
+          <div data-testid="order-code" className="mt-1 font-mono text-lg font-semibold text-foreground">
             {order.code}
           </div>
           {order.customer_first_name ? (
-            <div className="mt-1 text-sm text-[#4A5568]">Atas nama {order.customer_first_name}</div>
+            <div className="mt-1 text-sm text-muted-foreground">Atas nama {order.customer_first_name}</div>
           ) : null}
         </div>
         <StatusBadge status={order.status} />
       </div>
 
       {cancelled ? (
-        <div className="mt-6 rounded-2xl bg-[#FDECEC] p-4 text-sm text-[#9B1C1C]">
+        <div className="mt-6 rounded-2xl bg-danger-soft p-4 text-sm text-danger-ink">
           {STATUS_HINT["Dibatalkan"]}
         </div>
       ) : idx >= 0 ? (
@@ -122,32 +122,32 @@ export function OrderResult({ order }) {
                 {last ? null : (
                   <span
                     className={`absolute left-[11px] top-6 bottom-0 w-px ${
-                      i < idx ? "bg-[#1E3A8A]" : "bg-[#E2E8F0]"
+                      i < idx ? "bg-brand" : "bg-muted"
                     }`}
                   />
                 )}
                 <span
                   className={`relative z-10 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border ${
                     done
-                      ? "border-[#1E3A8A] bg-[#1E3A8A] text-white"
+                      ? "border-ring bg-brand text-white"
                       : current
-                      ? "border-2 border-[#1E3A8A] bg-white"
-                      : "border-[#E2E8F0] bg-white"
+                      ? "border-2 border-ring bg-card"
+                      : "border-border bg-card"
                   }`}
                 >
                   {done ? <Check className="h-3.5 w-3.5" /> : null}
-                  {current ? <span className="h-2 w-2 rounded-full bg-[#1E3A8A]" /> : null}
+                  {current ? <span className="h-2 w-2 rounded-full bg-brand" /> : null}
                 </span>
                 <div className="-mt-0.5">
                   <div
                     className={`text-sm font-medium ${
-                      i <= idx ? "text-[#1A202C]" : "text-[#4A5568]/70"
+                      i <= idx ? "text-foreground" : "text-muted-foreground/70"
                     }`}
                   >
                     {s}
                   </div>
                   {i === idx ? (
-                    <div className="text-xs text-[#4A5568]">{STATUS_HINT[s]}</div>
+                    <div className="text-xs text-muted-foreground">{STATUS_HINT[s]}</div>
                   ) : null}
                 </div>
               </li>
@@ -155,36 +155,36 @@ export function OrderResult({ order }) {
           })}
         </ol>
       ) : (
-        <p className="mt-6 text-sm text-[#4A5568]">{STATUS_HINT[order.status] || ""}</p>
+        <p className="mt-6 text-sm text-muted-foreground">{STATUS_HINT[order.status] || ""}</p>
       )}
 
-      <dl className="mt-8 space-y-3 border-t border-[#E2E8F0] pt-6 text-sm">
+      <dl className="mt-8 space-y-3 border-t border-border pt-6 text-sm">
         <div>
-          <dt className="text-[#4A5568]">Barang</dt>
-          <dd className="mt-0.5 whitespace-pre-line font-medium text-[#1A202C]">{order.items_summary}</dd>
+          <dt className="text-muted-foreground">Barang</dt>
+          <dd className="mt-0.5 whitespace-pre-line font-medium text-foreground">{order.items_summary}</dd>
         </div>
         {order.total > 0 ? (
           <div className="flex justify-between gap-4">
-            <dt className="text-[#4A5568]">Total</dt>
-            <dd className="font-heading font-bold text-[#1A202C]">{formatRupiah(order.total)}</dd>
+            <dt className="text-muted-foreground">Total</dt>
+            <dd className="font-heading font-bold text-foreground">{formatRupiah(order.total)}</dd>
           </div>
         ) : null}
         <div className="flex justify-between gap-4">
-          <dt className="text-[#4A5568]">Pengambilan</dt>
-          <dd className="font-medium text-[#1A202C]">
+          <dt className="text-muted-foreground">Pengambilan</dt>
+          <dd className="font-medium text-foreground">
             {method === "delivery" ? "Diantar" : "Ambil di toko"}
           </dd>
         </div>
         {order.updated_at ? (
           <div className="flex justify-between gap-4">
-            <dt className="text-[#4A5568]">Terakhir diperbarui</dt>
-            <dd className="text-[#1A202C]">{formatDate(order.updated_at)}</dd>
+            <dt className="text-muted-foreground">Terakhir diperbarui</dt>
+            <dd className="text-foreground">{formatDate(order.updated_at)}</dd>
           </div>
         ) : null}
       </dl>
 
       {order.note ? (
-        <div className="mt-6 flex gap-3 rounded-2xl bg-[#EEF2FB] p-4 text-sm text-[#26385F]">
+        <div className="mt-6 flex gap-3 rounded-2xl bg-accent p-4 text-sm text-brand-ink">
           <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
           <p className="whitespace-pre-line">{order.note}</p>
         </div>
@@ -196,8 +196,8 @@ export function OrderResult({ order }) {
           <ul className="mt-3 space-y-2 text-sm">
             {history.map((h, i) => (
               <li key={i} className="flex justify-between gap-4">
-                <span className="font-medium text-[#1A202C]">{h.status}</span>
-                <span className="text-[#4A5568]">{formatDate(h.at)}</span>
+                <span className="font-medium text-foreground">{h.status}</span>
+                <span className="text-muted-foreground">{formatDate(h.at)}</span>
               </li>
             ))}
           </ul>
@@ -207,13 +207,13 @@ export function OrderResult({ order }) {
       {finished && products.length > 0 ? (
         <div
           data-testid="order-review-card"
-          className="mt-8 rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-5"
+          className="mt-8 rounded-2xl border border-border bg-background p-5"
         >
-          <div className="flex items-center gap-2 font-heading text-base font-semibold text-[#1A202C]">
-            <Star className="h-4 w-4 text-[#D97706] fill-[#D97706]" />
+          <div className="flex items-center gap-2 font-heading text-base font-semibold text-foreground">
+            <Star className="h-4 w-4 text-gold-ink fill-gold-ink" />
             Sudah terima barang? Beri ulasan produk
           </div>
-          <p className="mt-1 text-xs text-[#4A5568]">
+          <p className="mt-1 text-xs text-muted-foreground">
             Ulasan akan tampil di halaman produk yang kamu pilih dengan badge Pembeli Terverifikasi.
           </p>
           <div className="mt-4">
@@ -234,13 +234,13 @@ export function OrderResult({ order }) {
         </div>
       ) : null}
 
-      <p className="mt-8 text-sm text-[#4A5568]">
+      <p className="mt-8 text-sm text-muted-foreground">
         Ada pertanyaan tentang pesananmu?{" "}
         <a
           href={`https://wa.me/${STORE_INFO.phone_wa}`}
           target="_blank"
           rel="noreferrer"
-          className="font-medium text-brand underline underline-offset-2"
+          className="font-medium text-brand-ink underline underline-offset-2"
         >
           Hubungi kami via WhatsApp
         </a>
@@ -291,13 +291,15 @@ export default function OrderTrackPage() {
 
   return (
     <div data-testid="order-track-page" className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="text-xs uppercase tracking-widest text-[#4A5568]">Cek pesanan</div>
+      <div className="page-banner">
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Cek pesanan</div>
       <h1 className="mt-1 font-heading text-3xl sm:text-4xl font-semibold tracking-tight">
         Pantau progres pesananmu
       </h1>
-      <p className="mt-3 leading-relaxed text-[#4A5568]">
+      <p className="mt-3 leading-relaxed text-muted-foreground">
         Masukkan kode pesanan yang dikirim admin lewat WhatsApp.
-      </p>
+        </p>
+      </div>
 
       <form
         className="mt-6 flex flex-col gap-3 sm:flex-row"
@@ -308,19 +310,20 @@ export default function OrderTrackPage() {
       >
         <Input
           data-testid="order-code-input"
+          aria-label="Kode pesanan"
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="Contoh: LL-7K4P9X2M"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
-          className="h-12 rounded-full border-[#E2E8F0] bg-white font-mono tracking-wide"
+          className="h-12 rounded-full border-border bg-card font-mono tracking-wide"
         />
         <Button
           data-testid="order-check-btn"
           type="submit"
           disabled={loading}
-          className="h-12 rounded-full bg-brand px-7 font-semibold text-white hover:bg-[#172554]"
+          className="h-12 rounded-full bg-brand px-7 font-semibold text-white hover:bg-brand-hover"
         >
           <Search className="mr-2 h-4 w-4" />
           {loading ? "Mengecek…" : "Cek Pesanan"}
@@ -331,7 +334,7 @@ export default function OrderTrackPage() {
         <div
           data-testid="order-error"
           role="alert"
-          className="mt-4 rounded-2xl border border-[#F5C2C2] bg-[#FDECEC] px-4 py-3 text-sm text-[#9B1C1C]"
+          className="mt-4 rounded-2xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink"
         >
           {error}
         </div>

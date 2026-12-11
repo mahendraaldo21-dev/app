@@ -24,7 +24,7 @@ export function StarDisplay({ rating = 5, size = "sm" }) {
         <Star
           key={n}
           className={`${cls} ${
-            n <= val ? "text-[#D97706] fill-[#D97706]" : "text-[#CBD5E1]"
+            n <= val ? "text-gold-ink fill-gold-ink" : "text-muted-foreground"
           }`}
           strokeWidth={1.5}
         />
@@ -46,18 +46,18 @@ export function StarPicker({ value = 5, onChange }) {
             data-testid={`star-pick-${n}`}
             onClick={() => onChange(n)}
             aria-label={`${n} bintang`}
-            className="p-1 rounded-md hover:bg-[#F3F1EC] transition-colors"
+            className="p-1 rounded-md hover:bg-muted transition-colors"
           >
             <Star
               className={`h-6 w-6 ${
-                active ? "text-[#D97706] fill-[#D97706]" : "text-[#CBD5E1]"
+                active ? "text-gold-ink fill-gold-ink" : "text-muted-foreground"
               }`}
               strokeWidth={1.5}
             />
           </button>
         );
       })}
-      <span className="ml-2 text-xs text-[#5E554A] font-medium">{value}/5</span>
+      <span className="ml-2 text-xs text-muted-foreground font-medium">{value}/5</span>
     </div>
   );
 }
@@ -136,7 +136,7 @@ export function VerifiedReviewForm({
         <div>
           <Label>Pilih Produk yang Dibeli</Label>
           <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-            <SelectTrigger data-testid="review-product-select" className="mt-1 bg-white">
+            <SelectTrigger data-testid="review-product-select" className="mt-1 bg-card">
               <SelectValue placeholder="Pilih nama barang" />
             </SelectTrigger>
             <SelectContent>
@@ -163,9 +163,9 @@ export function VerifiedReviewForm({
             value={orderCode}
             onChange={(e) => setOrderCode(e.target.value.toUpperCase())}
             required
-            className="mt-1 bg-white font-mono uppercase"
+            className="mt-1 bg-card font-mono uppercase"
           />
-          <p className="mt-1 text-[11px] text-[#7B7266]">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Hanya pesanan yang sudah berstatus <strong>Selesai</strong> yang bisa mengirim ulasan.
           </p>
         </div>
@@ -180,7 +180,7 @@ export function VerifiedReviewForm({
             value={reviewerName}
             onChange={(e) => setReviewerName(e.target.value)}
             maxLength={60}
-            className="mt-1 bg-white"
+            className="mt-1 bg-card"
           />
         </div>
         <div>
@@ -199,7 +199,7 @@ export function VerifiedReviewForm({
           onChange={(e) => setComment(e.target.value)}
           maxLength={800}
           required
-          className="mt-1 bg-white"
+          className="mt-1 bg-card"
         />
       </div>
 
@@ -207,7 +207,7 @@ export function VerifiedReviewForm({
         type="submit"
         data-testid="review-submit-btn"
         disabled={submitting || alreadyReviewed}
-        className="rounded-[10px] bg-[#1E3A8A] hover:bg-[#172554] text-white"
+        className="rounded-[10px] bg-brand hover:bg-brand-hover text-white"
       >
         {submitting
           ? "Mengirim…"

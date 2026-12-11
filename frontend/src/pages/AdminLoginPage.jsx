@@ -30,41 +30,41 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div data-testid="admin-login-page" className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4">
-      <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-8 sm:p-10 w-full max-w-md">
+    <div data-testid="admin-login-page" className="store-auth flex items-center justify-center px-4 py-6">
+      <div className="bg-card rounded-3xl border border-border soft-shadow p-8 sm:p-10 w-full max-w-md">
         <div className="text-center">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white mx-auto">
             <Lock className="h-5 w-5" />
           </div>
           <h1 className="mt-4 font-heading text-2xl font-semibold">Login Admin</h1>
-          <p className="mt-1 text-sm text-[#4A5568]">Masuk untuk mengelola toko</p>
+          <p className="mt-1 text-sm text-muted-foreground">Masuk untuk mengelola toko</p>
         </div>
 
         <form onSubmit={submit} className="mt-8 space-y-4">
           <div>
-            <Label className="text-xs uppercase tracking-widest text-[#4A5568]">Username</Label>
+            <Label className="text-xs uppercase tracking-widest text-muted-foreground">Username</Label>
             <div className="relative mt-2">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4A5568]" />
+              <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 data-testid="admin-username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="pl-9 h-11 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+                className="pl-9 h-11 rounded-full bg-background border-border"
                 placeholder="admin"
                 required
               />
             </div>
           </div>
           <div>
-            <Label className="text-xs uppercase tracking-widest text-[#4A5568]">Password</Label>
+            <Label className="text-xs uppercase tracking-widest text-muted-foreground">Password</Label>
             <div className="relative mt-2">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4A5568]" />
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 data-testid="admin-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pl-9 h-11 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+                className="pl-9 h-11 rounded-full bg-background border-border"
                 placeholder="••••••••"
                 required
               />
@@ -74,7 +74,7 @@ export default function AdminLoginPage() {
             data-testid="admin-login-submit"
             type="submit"
             disabled={loading}
-            className="w-full h-12 rounded-full bg-brand hover:bg-[#C9302C] text-white font-semibold"
+            className="w-full h-12 rounded-full bg-brand hover:bg-brand-hover text-white font-semibold"
           >
             {loading ? "Memuat…" : "Masuk"}
           </Button>
@@ -82,12 +82,12 @@ export default function AdminLoginPage() {
             <Link
               to="/admin/recovery"
               data-testid="forgot-password-link"
-              className="text-sm text-[#4A5568] hover:text-brand"
+              className="text-sm text-muted-foreground hover:text-brand-ink"
             >
               Lupa password?
             </Link>
           </div>
-          <p className="text-[11px] text-center text-[#4A5568]">
+          <p className="text-[11px] text-center text-muted-foreground">
             Default: <code>admin</code> / <code>admin123</code> — segera ganti setelah login.
           </p>
         </form>

@@ -78,18 +78,18 @@ export function OrdersView({
   const visible = filterOrders(orders, statusFilter, query);
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-heading text-xl font-semibold">Pesanan</h2>
         <Button
           data-testid="add-order-btn"
           onClick={onAdd}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           <Plus className="h-4 w-4 mr-1" /> Tambah Pesanan
         </Button>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
         Setelah pesanan masuk lewat WhatsApp, catat di sini, lalu kirim kode pesanannya ke pembeli.
         Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan menulis alamat
         atau nomor telepon di sana.
@@ -97,13 +97,13 @@ export function OrdersView({
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4A5568]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             data-testid="order-search-input"
             placeholder="Cari kode atau nama pembeli…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 rounded-full bg-[#FAF9F6] border-[#E2E8F0]"
+            className="pl-9 rounded-full bg-background border-border"
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -136,7 +136,7 @@ export function OrdersView({
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-[#4A5568]">
+                <TableCell colSpan={8} className="text-center py-10 text-muted-foreground">
                   {loading
                     ? "Memuat pesanan…"
                     : orders.length === 0
@@ -153,7 +153,7 @@ export function OrdersView({
                 <TableCell className="font-medium">
                   {o.customer_name}
                   {o.coupon_code ? (
-                    <div className="text-xs font-normal text-[#4A5568]">Kupon: {o.coupon_code}</div>
+                    <div className="text-xs font-normal text-muted-foreground">Kupon: {o.coupon_code}</div>
                   ) : null}
                 </TableCell>
                 <TableCell className="max-w-[240px]">
@@ -177,7 +177,7 @@ export function OrdersView({
                     </SelectContent>
                   </Select>
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-xs text-[#4A5568]">
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                   {formatDate(o.updated_at)}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap">
@@ -206,7 +206,7 @@ export function OrdersView({
                     title="Hapus"
                     onClick={() => onDelete(o)}
                   >
-                    <Trash2 className="h-4 w-4 text-brand" />
+                    <Trash2 className="h-4 w-4 text-brand-ink" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -277,7 +277,7 @@ export function OrderForm({ initial, onDone }) {
             required
             className="mt-1"
           />
-          <p className="mt-1 text-[11px] text-[#4A5568]">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Tampil ke pembeli. Tulis nama barang dan jumlah saja, jangan alamat atau nomor telepon.
           </p>
         </div>
@@ -326,7 +326,7 @@ export function OrderForm({ initial, onDone }) {
             placeholder="contoh: HEMAT10"
             className="mt-1"
           />
-          <p className="mt-1 text-[11px] text-[#4A5568]">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Dihitung sebagai satu pemakaian kupon. Kalau pesanan dibatalkan, kuotanya kembali.
           </p>
         </div>
@@ -347,7 +347,7 @@ export function OrderForm({ initial, onDone }) {
           data-testid="form-order-submit"
           type="submit"
           disabled={saving}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : initial ? "Simpan Perubahan" : "Buat Pesanan"}
         </Button>
@@ -386,15 +386,15 @@ export function ShareDialog({ order, onClose }) {
             Salin pesan ini lalu kirim lewat WhatsApp ke pembeli.
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF9F6] p-4">
-          <div className="text-xs uppercase tracking-widest text-[#4A5568]">Kode pesanan</div>
-          <code data-testid="share-order-code" className="mt-1 block font-mono text-xl font-bold text-[#1A202C]">
+        <div className="rounded-2xl border border-border bg-background p-4">
+          <div className="text-xs uppercase tracking-widest text-muted-foreground">Kode pesanan</div>
+          <code data-testid="share-order-code" className="mt-1 block font-mono text-xl font-bold text-foreground">
             {order.code}
           </code>
         </div>
         <pre
           data-testid="share-order-message"
-          className="whitespace-pre-wrap rounded-2xl bg-[#F3F1EC] p-4 font-sans text-sm text-[#1A202C]"
+          className="whitespace-pre-wrap rounded-2xl bg-muted p-4 font-sans text-sm text-foreground"
         >
           {message}
         </pre>
@@ -404,7 +404,7 @@ export function ShareDialog({ order, onClose }) {
             {copied ? "Tersalin" : "Salin pesan"}
           </Button>
           <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
-            <Button type="button" className="rounded-full bg-wa hover:bg-[#1FAE56] text-white">
+            <Button type="button" className="rounded-full bg-wa text-white">
               <MessageCircle className="h-4 w-4 mr-2" /> Kirim lewat WhatsApp
             </Button>
           </a>

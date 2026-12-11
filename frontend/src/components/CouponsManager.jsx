@@ -55,30 +55,30 @@ function errText(err, fallback) {
 }
 
 const STATUS_STYLE = {
-  "Aktif": "bg-[#E6F4EA] text-[#1E6B3A]",
-  "Nonaktif": "bg-[#F3F1EC] text-[#4A5568]",
-  "Kedaluwarsa": "bg-[#FDECEC] text-[#9B1C1C]",
-  "Kuota habis": "bg-[#FFF4DE] text-[#8A5A00]",
+  "Aktif": "bg-success-soft text-success-ink",
+  "Nonaktif": "bg-muted text-muted-foreground",
+  "Kedaluwarsa": "bg-danger-soft text-danger-ink",
+  "Kuota habis": "bg-gold-soft text-gold-ink",
 };
 
 // ===== Daftar kupon (tampilan saja) =====
 export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, onDelete }) {
   return (
-    <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6">
+    <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <BadgePercent className="h-5 w-5 text-brand" />
+          <BadgePercent className="h-5 w-5 text-brand-ink" />
           <h2 className="font-heading text-xl font-semibold">Kupon Diskon</h2>
         </div>
         <Button
           data-testid="add-coupon-btn"
           onClick={onAdd}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           <Plus className="h-4 w-4 mr-1" /> Tambah Kupon
         </Button>
       </div>
-      <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+      <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
         Kupon berlaku <strong>universal</strong> untuk seluruh isi keranjang. Kuota dihitung dari
         pesanan yang mencantumkan kode kupon di tab <strong>Pesanan</strong> (pesanan yang
         dibatalkan tidak dihitung).
@@ -100,7 +100,7 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
           <TableBody>
             {coupons.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-10 text-[#4A5568]">
+                <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                   {loading ? "Memuat kupon…" : "Belum ada kupon."}
                 </TableCell>
               </TableRow>
@@ -117,7 +117,7 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="font-medium">{c.discount_percent}%</div>
-                    <div className="text-xs text-[#4A5568]">
+                    <div className="text-xs text-muted-foreground">
                       {cap > 0 ? `maks. ${formatRupiah(cap)}` : "tanpa batas maksimal"}
                     </div>
                   </TableCell>
@@ -130,11 +130,11 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
                   <TableCell className="whitespace-nowrap text-sm">
                     <div>{Number(c.used_count) || 0} / {limit > 0 ? limit : "∞"}</div>
                     {c.reset_daily ? (
-                      <div className="text-[11px] font-medium text-[#1E3A8A]">
+                      <div className="text-[11px] font-medium text-brand-ink">
                         Reset harian (00:00 WIB)
                       </div>
                     ) : limit > 0 ? (
-                      <div className="text-[11px] text-[#4A5568]">Total keseluruhan</div>
+                      <div className="text-[11px] text-muted-foreground">Total keseluruhan</div>
                     ) : null}
                   </TableCell>
                   <TableCell>
@@ -170,7 +170,7 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
                       title="Hapus"
                       onClick={() => onDelete(c)}
                     >
-                      <Trash2 className="h-4 w-4 text-brand" />
+                      <Trash2 className="h-4 w-4 text-brand-ink" />
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -233,7 +233,7 @@ export function CouponForm({ initial, onDone }) {
             className="mt-1"
           />
           {initial ? (
-            <p className="mt-1 text-[11px] text-[#4A5568]">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               Kode tidak bisa diubah. Buat kupon baru kalau ingin kode lain.
             </p>
           ) : null}
@@ -292,7 +292,7 @@ export function CouponForm({ initial, onDone }) {
         <div className="col-span-2">
           <label
             htmlFor="form-coupon-reset-daily"
-            className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAF9F6] p-3 cursor-pointer hover:border-[#1E3A8A]/40 transition-colors"
+            className="flex items-start gap-3 rounded-xl border border-border bg-background p-3 cursor-pointer hover:border-ring/40 transition-colors"
           >
             <input
               id="form-coupon-reset-daily"
@@ -300,13 +300,13 @@ export function CouponForm({ initial, onDone }) {
               type="checkbox"
               checked={Boolean(form.reset_daily)}
               onChange={(e) => change("reset_daily", e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#1E3A8A] focus:ring-[#1E3A8A]"
+              className="mt-0.5 h-4 w-4 rounded border-border text-brand-ink focus:ring-ring"
             />
             <div className="min-w-0">
-              <div className="text-sm font-medium text-[#1A202C]">
+              <div className="text-sm font-medium text-foreground">
                 Reset kuota setiap hari (00:00 WIB)
               </div>
-              <p className="text-[11px] text-[#4A5568] mt-0.5">
+              <p className="text-[11px] text-muted-foreground mt-0.5">
                 Jika dicentang, kuota dihitung per hari dan otomatis reset tiap jam 00:00 WIB
                 (isi Kuota Pemakaian = 1 untuk kupon 1x pakai per hari, siapa cepat dia dapat).
                 Jika tidak dicentang, kuota berlaku total keseluruhan.
@@ -323,7 +323,7 @@ export function CouponForm({ initial, onDone }) {
             onChange={(e) => change("expires_at", e.target.value)}
             className="mt-1"
           />
-          <p className="mt-1 text-[11px] text-[#4A5568]">
+          <p className="mt-1 text-[11px] text-muted-foreground">
             Kupon masih berlaku sampai akhir tanggal ini. Kosongkan kolom yang tidak dipakai
             (maksimal potongan, minimal belanja, kuota, tanggal) agar tanpa batas.
           </p>
@@ -334,7 +334,7 @@ export function CouponForm({ initial, onDone }) {
           data-testid="form-coupon-submit"
           type="submit"
           disabled={saving}
-          className="rounded-full bg-brand hover:bg-[#172554] text-white"
+          className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : initial ? "Simpan Perubahan" : "Tambah Kupon"}
         </Button>

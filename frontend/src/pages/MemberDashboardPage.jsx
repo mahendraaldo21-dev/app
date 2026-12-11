@@ -36,10 +36,10 @@ export function buildShareMessage(data, origin) {
 
 function StatCard({ label, value, hint }) {
   return (
-    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
-      <div className="text-xs text-[#4A5568]">{label}</div>
-      <div className="mt-1 font-heading text-lg font-bold text-[#1A202C]">{value}</div>
-      {hint ? <div className="mt-0.5 text-xs text-[#4A5568]">{hint}</div> : null}
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 font-heading text-lg font-bold text-foreground">{value}</div>
+      {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
 }
@@ -52,9 +52,9 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
 
   return (
     <div data-testid="member-dashboard" className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-banner flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-xs uppercase tracking-widest text-[#4A5568]">Member</div>
+          <div className="text-xs uppercase tracking-widest text-muted-foreground">Member</div>
           <h1 className="mt-1 font-heading text-3xl font-semibold tracking-tight">
             Halo, {member.name}
           </h1>
@@ -70,15 +70,15 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
       </div>
 
       {/* Kode afiliasi */}
-      <section className="mt-8 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6">
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Kode afiliasimu</div>
+      <section className="mt-8 rounded-3xl border border-border bg-card soft-shadow p-6">
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Kode afiliasimu</div>
         <div
           data-testid="member-referral-code"
-          className="mt-2 font-mono text-3xl font-bold tracking-wider text-[#172554] select-all"
+          className="mt-2 font-mono text-3xl font-bold tracking-wider text-brand-ink select-all"
         >
           {member.referral_code}
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-[#4A5568]">
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Pembeli yang memakai kode ini di keranjang mendapat diskon{" "}
           <strong>{describeCoupon(coupon)}</strong>
           {Number(coupon.min_purchase) > 0
@@ -112,7 +112,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
             <Button
               data-testid="share-wa-btn"
               type="button"
-              className="rounded-full bg-wa text-white hover:bg-[#1FAE56]"
+              className="rounded-full bg-wa text-white"
             >
               <MessageCircle className="mr-2 h-4 w-4" /> Bagikan lewat WhatsApp
             </Button>
@@ -121,13 +121,13 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
       </section>
 
       {/* Saldo */}
-      <section className="mt-6 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6">
-        <div className="text-xs uppercase tracking-widest text-[#4A5568]">Saldo komisi</div>
-        <div data-testid="member-balance" className="mt-1 font-heading text-4xl font-bold text-[#1A202C]">
+      <section className="mt-6 rounded-3xl border border-border bg-card soft-shadow p-6">
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">Saldo komisi</div>
+        <div data-testid="member-balance" className="mt-1 font-heading text-4xl font-bold text-foreground">
           {formatRupiah(stats.balance)}
         </div>
         {stats.can_withdraw ? (
-          <div className="mt-3 rounded-2xl bg-[#E6F4EA] p-3 text-sm text-[#1E6B3A]">
+          <div className="mt-3 rounded-2xl bg-success-soft p-3 text-sm text-success-ink">
             <span data-testid="member-can-withdraw">Saldomu sudah bisa dicairkan.</span>{" "}
             <a
               href={`https://wa.me/${STORE_INFO.phone_wa}?text=${encodeURIComponent(withdrawText)}`}
@@ -139,7 +139,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
             </a>
           </div>
         ) : (
-          <p data-testid="member-min-payout" className="mt-3 text-sm text-[#4A5568]">
+          <p data-testid="member-min-payout" className="mt-3 text-sm text-muted-foreground">
             Pencairan bisa diminta kalau saldo minimal {formatRupiah(stats.min_payout)}.
           </p>
         )}
@@ -163,58 +163,58 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
       </section>
 
       {/* Pesanan */}
-      <section className="mt-6 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6">
+      <section className="mt-6 rounded-3xl border border-border bg-card soft-shadow p-6">
         <h2 className="font-heading text-lg font-semibold">Pesanan yang memakai kodemu</h2>
         {orders.length === 0 ? (
-          <p data-testid="member-orders-empty" className="mt-3 text-sm text-[#4A5568]">
+          <p data-testid="member-orders-empty" className="mt-3 text-sm text-muted-foreground">
             Belum ada pesanan yang memakai kodemu. Bagikan kodenya ke teman atau keluarga.
           </p>
         ) : (
-          <ul data-testid="member-orders" className="mt-3 divide-y divide-[#E2E8F0] text-sm">
+          <ul data-testid="member-orders" className="mt-3 divide-y divide-border text-sm">
             {orders.map((o, i) => (
               <li key={i} className="flex items-center justify-between gap-3 py-2.5">
                 <div>
-                  <div className="font-medium text-[#1A202C]">{o.status}</div>
-                  <div className="text-xs text-[#4A5568]">{formatDate(o.date)}</div>
+                  <div className="font-medium text-foreground">{o.status}</div>
+                  <div className="text-xs text-muted-foreground">{formatDate(o.date)}</div>
                 </div>
                 <div className="text-right">
-                  <div className="font-medium text-[#1A202C]">
+                  <div className="font-medium text-foreground">
                     {o.status === "Dibatalkan" ? "-" : `${o.is_estimate ? "≈ " : ""}${formatRupiah(o.commission)}`}
                   </div>
                   {o.is_estimate ? (
-                    <div className="text-xs text-[#4A5568]">perkiraan, belum selesai</div>
+                    <div className="text-xs text-muted-foreground">perkiraan, belum selesai</div>
                   ) : null}
                 </div>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-[#4A5568]">
+        <p className="mt-3 text-xs text-muted-foreground">
           Nama dan data pembeli tidak ditampilkan demi privasi mereka.
         </p>
       </section>
 
       {/* Riwayat saldo */}
-      <section className="mt-6 rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6">
+      <section className="mt-6 rounded-3xl border border-border bg-card soft-shadow p-6">
         <h2 className="font-heading text-lg font-semibold">Riwayat pencairan dan penyesuaian</h2>
         {ledger.length === 0 ? (
-          <p data-testid="member-ledger-empty" className="mt-3 text-sm text-[#4A5568]">
+          <p data-testid="member-ledger-empty" className="mt-3 text-sm text-muted-foreground">
             Belum ada pencairan.
           </p>
         ) : (
-          <ul data-testid="member-ledger" className="mt-3 divide-y divide-[#E2E8F0] text-sm">
+          <ul data-testid="member-ledger" className="mt-3 divide-y divide-border text-sm">
             {ledger.map((e, i) => (
               <li key={i} className="flex items-start justify-between gap-3 py-2.5">
                 <div>
-                  <div className="font-medium text-[#1A202C]">
+                  <div className="font-medium text-foreground">
                     {e.kind === "payout" ? "Pencairan" : "Penyesuaian"}
                   </div>
-                  <div className="text-xs text-[#4A5568]">
+                  <div className="text-xs text-muted-foreground">
                     {formatDate(e.created_at)}
                     {e.note ? ` · ${e.note}` : ""}
                   </div>
                 </div>
-                <div className="font-medium text-[#1A202C]">
+                <div className="font-medium text-foreground">
                   {e.kind === "payout" ? "-" : e.amount >= 0 ? "+" : ""}
                   {formatRupiah(e.amount)}
                 </div>
@@ -256,9 +256,9 @@ function PasswordForm() {
   };
 
   return (
-    <section className="mx-auto mt-6 max-w-3xl rounded-3xl border border-[#E2E8F0] bg-white soft-shadow p-6">
+    <section className="mx-auto mt-6 max-w-3xl rounded-3xl border border-border bg-card soft-shadow p-6">
       <div className="flex items-center gap-2">
-        <KeyRound className="h-4 w-4 text-brand" />
+        <KeyRound className="h-4 w-4 text-brand-ink" />
         <h2 className="font-heading text-lg font-semibold">Ganti password</h2>
       </div>
       <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -305,11 +305,11 @@ function PasswordForm() {
             data-testid="pw-submit"
             type="submit"
             disabled={saving}
-            className="rounded-full bg-brand text-white hover:bg-[#172554]"
+            className="rounded-full bg-brand text-white hover:bg-brand-hover"
           >
             {saving ? "Menyimpan…" : "Simpan password baru"}
           </Button>
-          <span className="ml-3 text-xs text-[#4A5568]">Minimal 8 karakter.</span>
+          <span className="ml-3 text-xs text-muted-foreground">Minimal 8 karakter.</span>
         </div>
       </form>
     </section>
@@ -364,8 +364,8 @@ export default function MemberDashboardPage() {
   if (error) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center">
-        <p data-testid="member-error" className="text-[#4A5568]">{error}</p>
-        <Button onClick={() => { setError(""); load(); }} className="mt-4 rounded-full bg-brand text-white hover:bg-[#172554]">
+        <p data-testid="member-error" className="text-muted-foreground">{error}</p>
+        <Button onClick={() => { setError(""); load(); }} className="mt-4 rounded-full bg-brand text-white hover:bg-brand-hover">
           Coba lagi
         </Button>
       </div>
@@ -373,7 +373,7 @@ export default function MemberDashboardPage() {
   }
   if (!data) {
     return (
-      <div className="max-w-md mx-auto px-4 py-16 text-center text-[#4A5568]">Memuat…</div>
+      <div className="max-w-md mx-auto px-4 py-16 text-center text-muted-foreground">Memuat…</div>
     );
   }
 
