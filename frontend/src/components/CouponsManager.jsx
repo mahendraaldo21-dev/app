@@ -34,6 +34,7 @@ export function buildCouponPayload(form) {
     min_purchase: parseFloat(form.min_purchase) || 0,
     expires_at: form.expires_at || "",
     usage_limit: parseInt(form.usage_limit, 10) || 0,
+    reset_daily: Boolean(form.reset_daily),
   };
 }
 
@@ -127,7 +128,14 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
                     {c.expires_at ? formatDay(c.expires_at) : "Tanpa batas waktu"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
-                    {Number(c.used_count) || 0} / {limit > 0 ? limit : "∞"}
+                    <div>{Number(c.used_count) || 0} / {limit > 0 ? limit : "∞"}</div>
+                    {c.reset_daily ? (
+                      <div className="text-[11px] font-medium text-[#1E3A8A]">
+                        Reset harian (00:00 WIB)
+                      </div>
+                    ) : limit > 0 ? (
+                      <div className="text-[11px] text-[#4A5568]">Total keseluruhan</div>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <span
@@ -184,6 +192,7 @@ export function CouponForm({ initial, onDone }) {
     min_purchase: initial?.min_purchase > 0 ? initial.min_purchase : "",
     expires_at: initial?.expires_at || "",
     usage_limit: initial?.usage_limit > 0 ? initial.usage_limit : "",
+    reset_daily: Boolean(initial?.reset_daily),
   });
   const [saving, setSaving] = useState(false);
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -274,11 +283,36 @@ export function CouponForm({ initial, onDone }) {
             data-testid="form-coupon-limit"
             type="number"
             min="0"
-            placeholder="contoh: 50"
+            placeholder="contoh: 1 atau 50"
             value={form.usage_limit}
             onChange={(e) => change("usage_limit", e.target.value)}
             className="mt-1"
           />
+        </div>
+        <div className="col-span-2">
+          <label
+            htmlFor="form-coupon-reset-daily"
+            className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAF9F6] p-3 cursor-pointer hover:border-[#1E3A8A]/40 transition-colors"
+          >
+            <input
+              id="form-coupon-reset-daily"
+              data-testid="form-coupon-reset-daily"
+              type="checkbox"
+              checked={Boolean(form.reset_daily)}
+              onChange={(e) => change("reset_daily", e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#1E3A8A] focus:ring-[#1E3A8A]"
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-[#1A202C]">
+                Reset kuota setiap hari (00:00 WIB)
+              </div>
+              <p className="text-[11px] text-[#4A5568] mt-0.5">
+                Jika dicentang, kuota dihitung per hari dan otomatis reset tiap jam 00:00 WIB
+                (isi Kuota Pemakaian = 1 untuk kupon 1x pakai per hari, siapa cepat dia dapat).
+                Jika tidak dicentang, kuota berlaku total keseluruhan.
+              </p>
+            </div>
+          </label>
         </div>
         <div className="col-span-2">
           <Label>Berlaku Sampai</Label>
