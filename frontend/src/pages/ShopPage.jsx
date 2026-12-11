@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, formatRupiah, resolveImageUrl } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { getPriceInfo, discountPercent } from "@/lib/pricing";
+import { applyPageSeo, productPath } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -41,6 +42,15 @@ export default function ShopPage() {
   const [zoomState, setZoomState] = useState(null);
   const { addItem } = useCart();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    return applyPageSeo({
+      title: "Katalog Alat Rumah Tangga - Toko Lawanglimo Ambarawa",
+      description:
+        "Cari alat rumah tangga dan kebutuhan harian di Toko Lawanglimo Ambarawa. Bisa ambil di toko atau pesan lewat WhatsApp.",
+      canonicalPath: "/shop",
+    });
+  }, []);
 
   useEffect(() => {
     api
@@ -405,15 +415,21 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           {product.category || "Lain-lain"}
         </div>
 
-        <h3 className="mt-1 font-heading text-[15px] font-medium leading-[1.35] line-clamp-2 text-[#1F1B16]">
-          {product.name}
-        </h3>
+        <Link
+          to={productPath(product)}
+          data-testid={`product-detail-link-${product.id}`}
+          className="group/link block"
+        >
+          <h3 className="mt-1 font-heading text-[15px] font-medium leading-[1.35] line-clamp-2 text-[#1F1B16] group-hover/link:text-[#1E3A8A] transition-colors">
+            {product.name}
+          </h3>
 
-        {product.description && (
-          <p className="mt-1 text-[13px] text-[#5E554A] line-clamp-2 leading-snug">
-            {product.description}
-          </p>
-        )}
+          {product.description && (
+            <p className="mt-1 text-[13px] text-[#5E554A] line-clamp-2 leading-snug">
+              {product.description}
+            </p>
+          )}
+        </Link>
 
         <div className="mt-3">
           <div className="font-heading text-[17px] font-medium text-[#1F1B16] tabular-nums">

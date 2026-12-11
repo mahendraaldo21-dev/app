@@ -9,6 +9,7 @@ import { CartProvider } from "@/lib/cart";
 
 import HomePage from "@/pages/HomePage";
 import ShopPage from "@/pages/ShopPage";
+import ProductDetailPage from "@/pages/ProductDetailPage";
 import CartPage from "@/pages/CartPage";
 import DownloadPage from "@/pages/DownloadPage";
 import OrderTrackPage from "@/pages/OrderTrackPage";
@@ -28,6 +29,7 @@ function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/shop" element={<ShopPage />} />
+              <Route path="/produk/:slug" element={<ProductDetailPage />} />
               <Route path="/cart" element={<CartPage />} />
               <Route path="/download" element={<DownloadPage />} />
               <Route path="/cek-pesanan" element={<OrderTrackPage />} />

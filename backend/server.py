@@ -15,6 +15,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
@@ -29,6 +30,7 @@ db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ.get('JWT_SECRET', 'secret')
 JWT_ALGO = "HS256"
 APP_NAME = os.environ.get('APP_NAME', 'lawanglimo')
+SITE_URL = os.environ.get('SITE_URL', 'https://lawanglimo.shop').rstrip('/')
 R2_ACCOUNT_ID = os.environ.get('R2_ACCOUNT_ID', '').strip()
 R2_ENDPOINT_URL = (
     os.environ.get('R2_ENDPOINT_URL', '').strip()
@@ -392,9 +394,14 @@ async def list_products(category: Optional[str] = None):
     products = await db.products.find(q, {"_id": 0}).sort([("is_pinned", -1), ("created_at", -1)]).to_list(1000)
     return products
 
+def product_slug(name: str, product_id: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+    return f"{slug}--{product_id}" if slug else product_id
+
 @api_router.get("/products/{product_id}")
 async def get_product(product_id: str):
-    p = await db.products.find_one({"id": product_id}, {"_id": 0})
+    pid = product_id.split("--")[-1] if "--" in product_id else product_id
+    p = await db.products.find_one({"id": pid}, {"_id": 0})
     if not p:
         raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
     return p
@@ -1263,10 +1270,53 @@ async def admin_delete_ledger(member_pk: str, entry_id: str, admin = Depends(get
         raise HTTPException(status_code=404, detail="Catatan tidak ditemukan")
     return {"ok": True}
 
-# ============ Health ============
+# ============ Health & SEO Sitemap ============
 @api_router.get("/")
 async def root():
     return {"message": "Toko Lawanglimo API"}
+
+async def build_sitemap_xml() -> str:
+    static_pages = [
+        ("/", "daily", "1.0"),
+        ("/shop", "daily", "0.9"),
+        ("/cek-pesanan", "weekly", "0.5"),
+        ("/download", "monthly", "0.4"),
+    ]
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for path, freq, priority in static_pages:
+        lines.append(
+            f"  <url><loc>{xml_escape(SITE_URL + path)}</loc>"
+            f"<changefreq>{freq}</changefreq><priority>{priority}</priority></url>"
+        )
+    products = await db.products.find(
+        {}, {"_id": 0, "id": 1, "name": 1, "created_at": 1}
+    ).sort([("is_pinned", -1), ("created_at", -1)]).to_list(1000)
+    for p in products:
+        pid = p.get("id")
+        if not pid:
+            continue
+        loc = f"{SITE_URL}/produk/{product_slug(p.get('name', ''), pid)}"
+        lastmod = str(p.get("created_at") or "")[:10]
+        lastmod_tag = f"<lastmod>{xml_escape(lastmod)}</lastmod>" if len(lastmod) == 10 else ""
+        lines.append(
+            f"  <url><loc>{xml_escape(loc)}</loc>{lastmod_tag}"
+            f"<changefreq>weekly</changefreq><priority>0.8</priority></url>"
+        )
+    lines.append("</urlset>")
+    return "\n".join(lines)
+
+@api_router.get("/sitemap.xml")
+@app.get("/sitemap.xml")
+async def sitemap_xml():
+    xml = await build_sitemap_xml()
+    return Response(
+        content=xml,
+        media_type="application/xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 app.include_router(api_router)
 

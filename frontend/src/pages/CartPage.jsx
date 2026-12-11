@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCart } from "@/lib/cart";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
 import { calcDiscount, describeCoupon } from "@/lib/discount";
+import { productPath } from "@/lib/seo";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -166,7 +167,15 @@ export default function CartPage() {
                 onZoom={(index) => setZoomState({ product: it, index })}
               />
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-[#1A202C] line-clamp-1">{it.name}</h3>
+                <Link
+                  to={productPath({
+                    id: it.product_id || String(it.id).split("::")[0],
+                    name: it.name,
+                  })}
+                  className="font-semibold text-[#1A202C] hover:text-[#1E3A8A] line-clamp-1 transition-colors"
+                >
+                  {it.name}
+                </Link>
                 {it.variant_name && (
                   <div className="mt-0.5 text-xs text-[#4A5568]">
                     {it.variant_label || "Varian"}: <span className="font-medium text-[#1A202C]">{it.variant_name}</span>
