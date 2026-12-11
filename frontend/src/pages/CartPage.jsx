@@ -150,7 +150,10 @@ export default function CartPage() {
 
   return (
     <div data-testid="cart-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <h1 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight">Keranjang Belanja</h1>
+      <div className="store-checkout-heading">
+        <h1 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight">Keranjang Belanja</h1>
+        <Link to="/shop" className="store-page-focus">← Lanjut belanja</Link>
+      </div>
 
       <div className="mt-8 grid lg:grid-cols-[1.5fr_1fr] gap-8 items-start">
         {/* Items */}
@@ -220,7 +223,7 @@ export default function CartPage() {
         </div>
 
         {/* Summary */}
-        <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 sticky top-24">
+        <div className="bg-white rounded-3xl border border-[#E2E8F0] soft-shadow p-6 lg:sticky lg:top-32">
           <h2 className="font-heading text-xl font-semibold">Ringkasan</h2>
 
           <div className="mt-5">
@@ -341,7 +344,7 @@ export default function CartPage() {
           <Button
             data-testid="checkout-wa-btn"
             onClick={checkout}
-            className="mt-6 w-full h-12 rounded-full bg-wa hover:bg-[#1FAE56] text-white font-semibold text-base"
+            className="mt-6 w-full h-12 rounded-full bg-[#167342] hover:bg-[#105A33] text-white font-semibold text-base"
           >
             <MessageCircle className="mr-2 h-5 w-5" />
             Checkout via WhatsApp

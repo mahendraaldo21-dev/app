@@ -1,47 +1,37 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { MapPin, MessageCircle } from "lucide-react";
 import { STORE_INFO } from "@/lib/api";
-import { MapPin, Phone } from "lucide-react";
 
 export default function Footer() {
   return (
-    <footer data-testid="footer" className="mt-24 border-t border-[#E2E8F0] bg-[#F3F1EC]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid md:grid-cols-3 gap-8 text-sm">
+    <footer data-testid="footer" className="store-footer">
+      <div className="store-wrap store-footer-grid">
         <div>
-          <div className="flex items-center gap-3">
-            <img src="/assets/logo.png" alt="Toko Lawanglimo" className="h-10 w-10 object-contain" />
-            <div>
-              <div className="font-heading text-xl font-bold text-[#1A2F5A]">{STORE_INFO.name}</div>
-              <div className="text-[10px] uppercase tracking-widest text-[#4A5568]">Alat Rumah Tangga</div>
-            </div>
-          </div>
-          <p className="mt-3 text-[#4A5568] leading-relaxed">{STORE_INFO.tagline}</p>
+          <Link to="/" className="store-brand">
+            <img src="/assets/logo.png" alt="" width="44" height="44" />
+            {STORE_INFO.name}
+          </Link>
+          <p>Perlengkapan rumah tangga dari Ambarawa.</p>
         </div>
+        <nav aria-label="Tautan toko">
+          <h2>Belanja</h2>
+          <Link to="/shop">Katalog produk</Link>
+          <Link to="/cek-pesanan">Cek pesanan</Link>
+          <Link to="/member/login">Akun member</Link>
+          <Link to="/download">Aplikasi Android</Link>
+        </nav>
         <div>
-          <div className="text-xs uppercase tracking-widest text-[#4A5568] mb-2">Kontak</div>
-          <a
-            href={`https://wa.me/${STORE_INFO.phone_wa}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 hover:text-brand"
-          >
-            <Phone className="h-4 w-4" /> +{STORE_INFO.phone_wa}
+          <h2>Hubungi kami</h2>
+          <a href={`https://wa.me/${STORE_INFO.phone_wa}`} target="_blank" rel="noreferrer">
+            <MessageCircle size={16} aria-hidden="true" /> +{STORE_INFO.phone_wa}
           </a>
-        </div>
-        <div>
-          <div className="text-xs uppercase tracking-widest text-[#4A5568] mb-2">Lokasi</div>
-          <a
-            href={STORE_INFO.maps_link}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 hover:text-brand"
-          >
-            <MapPin className="h-4 w-4" /> Lihat di Google Maps
+          <a href={STORE_INFO.maps_link} target="_blank" rel="noreferrer">
+            <MapPin size={16} aria-hidden="true" /> Toko Lawanglimo, Ambarawa
           </a>
         </div>
       </div>
-      <div className="border-t border-[#E2E8F0] py-4 text-center text-xs text-[#4A5568]">
-        © {new Date().getFullYear()} {STORE_INFO.name}. Semua hak dilindungi.
-      </div>
+      <div className="store-wrap store-footer-bottom">© {new Date().getFullYear()} {STORE_INFO.name}</div>
     </footer>
   );
 }
