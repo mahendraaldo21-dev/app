@@ -234,7 +234,7 @@ class Points:
         affiliate, gross, waiting = [], 0, 0
         async for sale in self.db.orders.find(
             {"affiliate_member_id": mid},
-            {"pricing.commission": 1, "status": 1, "created_at": 1, "channel": 1}
+            {"pricing.commission": 1, "offline_initial.commission": 1, "status": 1, "created_at": 1, "channel": 1}
         ).sort("created_at", -1):
             commission = sale["pricing"]["commission"]
             if sale["status"] == "Selesai":
@@ -243,6 +243,7 @@ class Points:
                 waiting += commission
             if len(affiliate) < 200:
                 affiliate.append({"date": sale["created_at"], "status": sale["status"],
+                                  "reversed": (sale.get("offline_initial") or {}).get("commission", commission) - commission,
                                   "amount": commission if sale["status"] != "Dibatalkan" else 0,
                                   "channel": sale["channel"]})
         converted = sum(e["rupiah"] for e in entries if e["kind"] == "affiliate")

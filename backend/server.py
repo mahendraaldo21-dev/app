@@ -975,7 +975,7 @@ async def admin_create_order(payload: OrderIn, admin=Depends(get_current_admin))
         return await record_order(payload, admin, "online")
 
 
-async def record_order(payload, actor, channel):
+async def record_order(payload, actor, channel, *, manual=None):
     receipt = lp.normalize_ref(payload.receipt)
     request_id = str(payload.request_id)
     prior = await db.orders.find_one({"request_id": request_id}, {"_id": 0})
@@ -983,7 +983,10 @@ async def record_order(payload, actor, channel):
     coupon_code = (payload.coupon_code or "").strip().upper()
     if prior:
         if (
-            prior.get("coupon_code", "") != coupon_code
+            bool(prior.get("offline_initial")) != (manual is not None)
+            or (manual and any(prior["offline_initial"][k] != getattr(manual, k)
+                               for k in ("subtotal", "excluded_subtotal")))
+            or prior.get("coupon_code", "") != coupon_code
             or (payload.items and pr.identifiers(payload.items) != pr.identifiers((prior.get("pricing") or {}).get("items", [])))
             or prior["total"] != payload.total
             or prior.get("member_username") != username
@@ -1012,7 +1015,15 @@ async def record_order(payload, actor, channel):
         if draft and not payload.items:
             payload.items = [pr.Line(**i) for i in pr.identifiers(draft["quote"]["items"])]
     priced, owner = None, None
-    if payload.items:
+    if manual is not None:
+        rule, owner = await resolve_coupon(coupon_code)
+        if rule["kind"] != "affiliate" or not owner:
+            raise HTTPException(400, "Gunakan kode affiliate member aktif, bukan kupon toko.")
+        priced = pr.counter_price(manual, rule)
+        if priced["total"] != payload.total:
+            raise HTTPException(409, "Total berbeda. Periksa kembali nominal di nota kasir.")
+        items = priced["items_summary"]
+    elif payload.items:
         priced, owner = await price_cart(payload.items, coupon_code)
         if draft and (priced != draft["quote"] or owner != draft["owner"]):
             raise HTTPException(409, "Rincian berbeda dari referensi WA. Minta keranjang terbaru atau buat pesanan manual tanpa referensi lama.")
@@ -1052,6 +1063,8 @@ async def record_order(payload, actor, channel):
             "purchase_ref": receipt or code,
         }
     )
+    if manual is not None:
+        doc.update(offline_initial=priced, offline_revision=0, offline_returns=[])
     try:
         await db.orders.insert_one(doc)
     except DuplicateKeyError:
@@ -1060,10 +1073,81 @@ async def record_order(payload, actor, channel):
     return doc
 
 
+def offline_identifiers(body):
+    receipt = lp.normalize_ref(body.receipt)
+    code = body.coupon_code.strip().upper()
+    if not receipt or receipt.startswith(("WA-", "LL-")):
+        raise HTTPException(409 if receipt else 400, "Isi nomor nota kasir. Referensi WA dan LL diproses di Pesanan.")
+    if not REFERRAL_RE.fullmatch(code):
+        raise HTTPException(400, "Isi nomor nota unik dan kode affiliate yang benar.")
+    return receipt, code
+
+
+@api_router.post("/admin/offline-affiliate/check")
+async def check_offline_receipt(body: pr.OfflineReceipt, admin=Depends(get_current_admin)):
+    receipt, code = offline_identifiers(body)
+    if await db.orders.find_one({"$or": [{"purchase_ref": receipt}, {"code": receipt}]}):
+        raise HTTPException(409, "Nomor nota sudah tercatat. Cari di Pesanan.")
+    rule, owner = await resolve_coupon(code)
+    if not owner or rule["kind"] != "affiliate":
+        raise HTTPException(400, "Kode ini bukan kode affiliate member.")
+    quoted = pr.counter_price(body, rule)
+    if quoted["total"] != body.total:
+        raise HTTPException(409, "Total berbeda. Periksa kembali nominal nota.")
+    member = await db.members.find_one({"id": owner}, {"member_id": 1})
+    if not member:
+        raise HTTPException(409, "Pemilik kode tidak ditemukan.")
+    return {"owner": member["member_id"], "pricing": quoted}
+
+
+@api_router.post("/admin/offline-affiliate")
+async def offline_affiliate(body: pr.OfflineReceipt, admin=Depends(get_current_admin)):
+    receipt, code = offline_identifiers(body)
+    async with points.serial():
+        member = await points.buyer(body.member_username) if body.member_username.strip() else None
+        sale = OrderIn(request_id=body.request_id, receipt=receipt, coupon_code=code,
+                       customer_name=member["name"] if member else "Pembeli toko",
+                       member_username=member["member_id"] if member else "",
+                       items_summary="Nota affiliate offline", total=body.total, status="Selesai")
+        return await record_order(sale, admin, "offline", manual=body)
+
+
+@api_router.post("/admin/offline-affiliate/{order_id}/return")
+async def offline_return(order_id: str, body: pr.OfflineReturn, admin=Depends(get_current_admin)):
+    reason = body.reason.strip()
+    if not reason:
+        raise HTTPException(400, "Isi alasan retur.")
+    async with points.serial():
+        old = await db.orders.find_one({"id": order_id}, {"_id": 0})
+        if not old or not old.get("offline_initial"):
+            raise HTTPException(404, "Nota affiliate offline tidak ditemukan.")
+        if old["status"] != "Selesai" or old["offline_revision"] != body.revision:
+            raise HTTPException(409, "Nota sudah berubah. Buka kembali sebelum memproses retur.")
+        prev = old["pricing"]
+        priced = pr.counter_price(body, prev["rule"], prev)
+        stamp = lp.now()
+        log = {"at": stamp, "actor": admin["username"], "reason": reason,
+               "subtotal": body.subtotal, "excluded_subtotal": body.excluded_subtotal,
+               "refund": prev["total"] - priced["total"],
+               "commission_reversed": prev["commission"] - priced["commission"]}
+        changes = dict(pricing=priced, total=priced["total"], updated_at=stamp, updated_by=admin["username"])
+        history = {"offline_returns": log}
+        if not body.subtotal:
+            changes["status"] = "Dibatalkan"
+            history["history"] = {"status": "Dibatalkan", "at": stamp}
+        result = await db.orders.update_one(
+            {"id": order_id, "offline_revision": body.revision, "status": "Selesai"},
+            {"$set": changes, "$inc": {"offline_revision": 1}, "$push": history},
+        )
+        if not result.modified_count:
+            raise HTTPException(409, "Retur sudah berubah. Muat ulang nota.")
+        return await db.orders.find_one({"id": order_id}, {"_id": 0})
+
+
 @api_router.post("/admin/orders/{order_id}/return-quote")
 async def preview_return(order_id: str, body: pr.Cart, admin=Depends(get_current_admin)):
     order = await db.orders.find_one({"id": order_id})
-    if not order or not order.get("pricing"):
+    if not order or not order.get("pricing") or order.get("offline_initial"):
         raise HTTPException(404, "Rincian transaksi tidak ditemukan.")
     return pr.reduce_order(order["pricing"], body.items)
 
@@ -1078,6 +1162,8 @@ async def edit_order(order_id, payload, actor):
     order = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
+    if order.get("offline_initial"):
+        raise HTTPException(409, "Gunakan Retur nota untuk mengoreksi transaksi affiliate offline.")
     now = datetime.now(timezone.utc).isoformat()
     update = {"updated_at": now}
     if payload.customer_name is not None:

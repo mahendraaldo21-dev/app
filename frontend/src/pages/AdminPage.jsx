@@ -21,6 +21,7 @@ import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
 import MembersManager from "@/components/MembersManager";
 import Counter from "@/components/Counter";
+import { AdminCounter } from "@/components/OfflineAffiliate";
 import RewardsManager from "@/components/RewardsManager";
 import ReviewsManager from "@/components/ReviewsManager";
 import ProductFormV2 from "@/components/ProductFormV2";
@@ -91,7 +92,7 @@ export default function AdminPage() {
         </TabsList>
 
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
-        <TabsContent value="cashier" className="mt-6"><Counter/></TabsContent>
+        <TabsContent value="cashier" className="mt-6"><AdminCounter/></TabsContent>
         <TabsContent value="points" className="mt-6"><RewardsManager/></TabsContent>
         <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
         <TabsContent value="reviews" className="mt-6"><ReviewsManager /></TabsContent>

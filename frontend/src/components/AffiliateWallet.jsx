@@ -172,6 +172,7 @@ export default function AffiliateWallet({ data, onRefresh, children }) {
             <p key={i} className="flex justify-between gap-3 py-2 border-b">
               <span>
                 {dateText(a.date)} · {a.channel === "offline" ? "Toko" : "Online"} · {a.status}
+                {a.reversed > 0 && <small className="block text-danger-ink">Koreksi retur −{formatRupiah(a.reversed)}</small>}
               </span>
               <strong>{formatRupiah(a.amount)}</strong>
             </p>

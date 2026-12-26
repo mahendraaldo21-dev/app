@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, Copy, Check, MessageCircle, Search } from "lucide-react";
 import { useBuyer } from "@/components/Counter";
+import { OfflineReturn } from "@/components/OfflineAffiliate";
 import { newId, pointsText } from "@/lib/points";
 import { toast } from "sonner";
 
@@ -213,7 +214,7 @@ export function OrdersView({
                 </TableCell>
                 <TableCell>
                   <Select
-                    disabled={!!o.commission_member_id || (!!o.pricing && o.status === "Dibatalkan")}
+                    disabled={!!o.offline_initial || !!o.commission_member_id || (!!o.pricing && o.status === "Dibatalkan")}
                     value={o.status}
                     onValueChange={(v) => onStatusChange(o, v)}
                   >
@@ -250,9 +251,10 @@ export function OrdersView({
                     data-testid={`edit-order-${o.id}`}
                     size="sm"
                     variant="ghost"
-                    title="Edit"
+                    title={o.offline_initial ? "Detail dan retur nota" : "Edit"}
                     onClick={() => onEdit(o)}
                   >
+                    {o.offline_initial && (o.status === "Dibatalkan" ? "Detail" : "Retur nota")}
                     <Pencil className="h-4 w-4" />
                   </Button>
                   {!o.pricing && !o.member_pk && !o.points_history && !o.commission_member_id && (
@@ -750,10 +752,11 @@ export default function OrdersTab() {
       >
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? "Edit Pesanan" : "Tambah Pesanan"}</DialogTitle>
-            <DialogDescription>Kode pesanan dibuat otomatis setelah disimpan.</DialogDescription>
+            <DialogTitle>{editing?.offline_initial ? "Retur nota affiliate" : editing ? "Edit Pesanan" : "Tambah Pesanan"}</DialogTitle>
+            <DialogDescription>{editing?.offline_initial ? "Periksa nomor nota dan riwayat koreksi." : "Kode pesanan dibuat otomatis setelah disimpan."}</DialogDescription>
           </DialogHeader>
-          <OrderForm key={editing ? editing.id : "baru"} initial={editing} onDone={handleSaved} />
+          {editing?.offline_initial ? <OfflineReturn key={editing.id} order={editing} onDone={handleSaved}/> :
+            <OrderForm key={editing ? editing.id : "baru"} initial={editing} onDone={handleSaved} />}
         </DialogContent>
       </Dialog>
 

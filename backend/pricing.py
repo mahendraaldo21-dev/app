@@ -37,6 +37,43 @@ class Conversion(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class CounterAmounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    subtotal: int = Field(strict=True, ge=0, le=10_000_000_000)
+    excluded_subtotal: int = Field(strict=True, ge=0, le=10_000_000_000)
+
+
+class OfflineReceipt(CounterAmounts):
+    request_id: uuid.UUID
+    receipt: str = Field(min_length=1, max_length=60)
+    coupon_code: str = Field(min_length=3, max_length=20)
+    member_username: str = Field(default="", max_length=30)
+    total: int = Field(strict=True, ge=1, le=10_000_000_000)
+
+
+class OfflineReturn(CounterAmounts):
+    revision: int = Field(strict=True, ge=0)
+    reason: str = Field(min_length=1, max_length=180)
+
+
+def counter_price(body, rule, previous=None):
+    """Reprice only the two remaining amounts, using the original programme terms."""
+    excluded = body.excluded_subtotal
+    eligible = body.subtotal - excluded
+    if eligible < 0:
+        raise HTTPException(400, "Nilai tanpa diskon melebihi subtotal nota.")
+    if previous and (
+        body.subtotal >= previous["subtotal"]
+        or eligible > previous["eligible_subtotal"]
+        or excluded > previous["excluded_subtotal"]
+    ):
+        raise HTTPException(400, "Retur harus mengurangi belanja tanpa menambah nilai di kelompok mana pun.")
+    quote = _amounts(body.subtotal, eligible, rule, partial=previous is not None)
+    if previous and quote["total"] > previous["total"]:
+        raise HTTPException(400, "Periksa minimal belanja. Total setelah retur tidak boleh bertambah.")
+    return {**quote, "items": [], "items_summary": "Nota affiliate offline", "manual": True}
+
+
 def member_coupon(mid, code):
     return dict(code=code, member_id=mid, discount_percent=MEMBER_DISCOUNT,
                 max_discount=0, min_purchase=0, usage_limit=0, expires_at="", active=True)
@@ -78,6 +115,17 @@ def calculate(lines, rule=None, *, partial=False):
     """Use selling prices, never the crossed-out prices. Round only after summing."""
     subtotal = sum(i["price"] * i["qty"] for i in lines)
     eligible = sum(i["price"] * i["qty"] for i in lines if not i["no_code_discount"])
+    return {
+        **_amounts(subtotal, eligible, rule, partial=partial),
+        "items": lines,
+        "items_summary": "\n".join(
+            f'{n}. {item["name"]}' + (f' [{item["variant_name"]}]' if item["variant_name"] else "")
+            + f' x{item["qty"]}' for n, item in enumerate(lines, 1)
+        )
+    }
+
+
+def _amounts(subtotal, eligible, rule, *, partial):
     if subtotal > 10_000_000_000:
         raise HTTPException(400, "Nilai transaksi terlalu besar.")
     discount = commission = 0
@@ -100,13 +148,9 @@ def calculate(lines, rule=None, *, partial=False):
             if rule["kind"] == "affiliate":
                 commission = (eligible - discount) * rule["commission_percent"] // 100
     return {
-        "items": lines, "subtotal": subtotal, "eligible_subtotal": eligible,
+        "subtotal": subtotal, "eligible_subtotal": eligible,
         "excluded_subtotal": subtotal - eligible, "discount": discount, "total": subtotal - discount,
         "commission": commission, "capped": capped, "rule": rule,
-        "items_summary": "\n".join(
-            f'{n}. {item["name"]}' + (f' [{item["variant_name"]}]' if item["variant_name"] else "")
-            + f' x{item["qty"]}' for n, item in enumerate(lines, 1)
-        )
     }
 
 

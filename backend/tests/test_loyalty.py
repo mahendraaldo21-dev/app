@@ -444,6 +444,76 @@ def test_competing_conversions(app):
     assert app.stats()["affiliate_balance"]==900 and app.stats()["balance"]==1
 
 
+def test_offline_no_catalogue_immediate_credit_and_negative_balance(app):
+    app("POST", "member/affiliate-code", {"code": "BUDI"}, "member")
+    route = "admin/offline-affiliate"
+    form = dict(request_id=key(), receipt="trx-20261226-0001", coupon_code="budi",
+                subtotal=600000, excluded_subtotal=100000, total=575000)
+    preview = app("POST",route+"/check",form)
+    assert preview["owner"] == "budi123" and preview["pricing"]["commission"] == 9500
+    assert app.stats()["affiliate_balance"] == 0
+    first = app("POST", route, form)
+    app("POST",route+"/check",form,status=409)
+    assert first["status"] == "Selesai" and first["pricing"]["commission"] == 9500
+    assert first["purchase_ref"] == form["receipt"].upper()
+    assert app("POST", route, form)["id"] == first["id"]
+    app("POST", route, dict(form, request_id=key()), status=409)
+    app("POST", route, dict(form, subtotal=600001), status=409)
+    app("POST", "staff/sales", sale(1, form["receipt"]), status=409)
+    assert app.stats()["affiliate_balance"] == 9500
+    app("POST", "member/convert", dict(step=1000, request_id=key(), amount=9, password=PW), "member")
+    gift1 = gift(app, cost=8, quota=2)
+    request = app("POST", "member/redeem", redeem(gift1), "member")
+    app("PATCH","admin/redemptions/"+request["id"],dict(status="Diproses"))
+    app("PATCH","admin/redemptions/"+request["id"],dict(status="Selesai",note="Uji pulsa"))
+    assert app.stats()["spent"] == 8
+    path = route + "/" + first["id"] + "/return"
+    data = dict(revision=0, subtotal=500000, excluded_subtotal=0, reason="Kembali barang tanpa diskon")
+    result = app("POST", path, data)
+    assert result["total"] == 475000 and app.stats()["affiliate_balance"] == 500
+    app("POST", path, data, status=409)
+    app("POST", path, dict(data, revision=1, subtotal=250000, excluded_subtotal=1), status=400)
+    result = app("POST", path, dict(data, revision=1, subtotal=200000))
+    assert result["pricing"]["commission"] == 3800
+    assert result["offline_returns"][-1]["refund"] == 285000
+    assert app.stats()["affiliate_balance"] == -5200
+    assert app("GET","member/me",role="member")["affiliate"][0]["reversed"] == 5700
+    app("POST","member/redeem",redeem(gift(app, cost=1)), "member",409)
+    result = app("POST", path, dict(data, revision=2, subtotal=0))
+    assert result["status"] == "Dibatalkan" and app.stats()["affiliate_balance"] == -9000
+    assert result["offline_initial"]["total"] == 575000
+    app("POST", path, dict(data, revision=3, subtotal=0), status=409)
+    app("POST", route, dict(form, request_id=key(), receipt="T2"))
+    assert app.stats()["affiliate_balance"] == 500
+
+
+def test_offline_receipt_guards_and_rounding(app):
+    app("POST", "member/affiliate-code", {"code":"BUDI"}, "member")
+    app("POST", "coupons", dict(code="TOKO", discount_percent=10))
+    route = "admin/offline-affiliate"
+    sale = dict(request_id=key(), receipt="ABC", member_username="budi123", coupon_code="BUDI",
+                subtotal=100019, excluded_subtotal=0, total=95019)
+    for bad in (dict(receipt="   "), dict(coupon_code="TOKO"), dict(excluded_subtotal=100020),
+                dict(excluded_subtotal=100019), dict(receipt="@@@")):
+        app("POST",route,dict(sale, **bad),status=400)
+    for bad in (dict(total=95018),dict(receipt="WA-A"),dict(receipt="LL-B")):
+        app("POST",route,dict(sale, **bad),status=409)
+    app("POST",route,dict(sale,commission=50000),status=422)
+    app("POST",route,dict(sale,coupon_code="XXXX"),status=404)
+    app("POST",route,dict(sale,member_username="wrong"),status=404)
+    for role in ("member", None):
+        assert app("POST",route,sale,role,None) in (401,403)
+    doc=app("POST",route,sale)
+    assert doc["pricing"]["commission"] == 1900 and doc["pricing"]["discount"] == 5000
+    app("PUT","admin/orders/"+doc["id"],dict(status="Dibatalkan"),status=409)
+    app("DELETE","admin/orders/"+doc["id"],status=409)
+    path=route+"/"+doc["id"]+"/return"
+    correction=dict(revision=0,subtotal=0,excluded_subtotal=0,reason="Batal")
+    assert app("POST",path,correction,"member",None) in (401,403)
+    assert app("POST",path,correction)["pricing"]["commission"] == 0
+    assert app.stats()["affiliate_balance"] == 0
+
+
 def test_admin_shortcut_and_stale_draft(app):
     prod=product(app,100000,original_price=130000)
     path="products/"+prod["product_id"]
