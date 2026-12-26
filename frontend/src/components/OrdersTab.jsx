@@ -1,23 +1,34 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, formatRupiah, STORE_INFO } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, Copy, Check, MessageCircle, Search } from "lucide-react";
+import { useBuyer } from "@/components/Counter";
+import { newId, pointsText } from "@/lib/points";
 import { toast } from "sonner";
 
 // Harus sama dengan ORDER_STATUSES di backend (server.py)
-const ORDER_STATUSES = ["Diterima", "Diproses", "Dikemas", "Dikirim", "Siap diambil", "Selesai", "Dibatalkan"];
+const ORDER_STATUSES = [
+  "Diterima",
+  "Diproses",
+  "Dikemas",
+  "Dikirim",
+  "Siap diambil",
+  "Selesai",
+  "Dibatalkan",
+];
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -43,6 +54,8 @@ export function filterOrders(orders, status, query) {
     if (!q) return true;
     return (
       (o.code || "").toLowerCase().includes(q) ||
+      (o.member_username || "").toLowerCase().includes(q) ||
+      (o.purchase_ref || "").toLowerCase().includes(q) ||
       (o.customer_name || "").toLowerCase().includes(q)
     );
   });
@@ -50,6 +63,9 @@ export function filterOrders(orders, status, query) {
 
 export function buildPayload(form) {
   return {
+    member_username: (form.member_username || "").trim().toLowerCase(),
+    receipt: (form.receipt || "").trim(),
+    request_id: form.request_id,
     customer_name: form.customer_name.trim(),
     items_summary: form.items_summary.trim(),
     total: parseFloat(form.total) || 0,
@@ -72,8 +88,17 @@ export function buildCustomerMessage(order, origin) {
 
 // ===== Tampilan daftar (tanpa logika pengambilan data) =====
 export function OrdersView({
-  orders, loading, statusFilter, setStatusFilter, query, setQuery,
-  onAdd, onEdit, onDelete, onShare, onStatusChange,
+  orders,
+  loading,
+  statusFilter,
+  setStatusFilter,
+  query,
+  setQuery,
+  onAdd,
+  onEdit,
+  onDelete,
+  onShare,
+  onStatusChange,
 }) {
   const visible = filterOrders(orders, statusFilter, query);
 
@@ -90,9 +115,9 @@ export function OrdersView({
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-        Setelah pesanan masuk lewat WhatsApp, catat di sini, lalu kirim kode pesanannya ke pembeli.
-        Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan menulis alamat
-        atau nomor telepon di sana.
+        Pesanan online mendapat poin saat statusnya Selesai. Untuk pembelian langsung gunakan tab Kasir.
+        Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan menulis alamat atau
+        nomor telepon di sana.
       </p>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -100,7 +125,7 @@ export function OrdersView({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             data-testid="order-search-input"
-            placeholder="Cari kode atau nama pembeli…"
+            placeholder="Cari kode, nota, username, atau nama…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-9 rounded-full bg-background border-border"
@@ -113,12 +138,19 @@ export function OrdersView({
           <SelectContent>
             <SelectItem value="all">Semua status</SelectItem>
             {ORDER_STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
 
+      {orders.length === 500 && (
+        <p className="text-sm mt-2">
+          500 hasil terbaru. Ketik nomor nota atau kode untuk mencari transaksi lama.
+        </p>
+      )}
       <div className="mt-5 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -140,8 +172,8 @@ export function OrdersView({
                   {loading
                     ? "Memuat pesanan…"
                     : orders.length === 0
-                    ? "Belum ada pesanan."
-                    : "Tidak ada pesanan yang cocok."}
+                      ? "Belum ada pesanan."
+                      : "Tidak ada pesanan yang cocok."}
                 </TableCell>
               </TableRow>
             )}
@@ -152,6 +184,10 @@ export function OrdersView({
                 </TableCell>
                 <TableCell className="font-medium">
                   {o.customer_name}
+                  {o.member_username && <div className="text-xs text-brand-ink">@{o.member_username}</div>}
+                  {o.purchase_ref && o.purchase_ref !== o.code && (
+                    <div className="text-xs text-muted-foreground break-all">{o.purchase_ref}</div>
+                  )}
                   {o.coupon_code ? (
                     <div className="text-xs font-normal text-muted-foreground">Kupon: {o.coupon_code}</div>
                   ) : null}
@@ -163,16 +199,26 @@ export function OrdersView({
                   {o.total > 0 ? formatRupiah(o.total) : "-"}
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
-                  {o.delivery_method === "delivery" ? "Diantar" : "Ambil di toko"}
+                  {o.channel === "offline"
+                    ? "Kasir toko"
+                    : o.delivery_method === "delivery"
+                      ? "Online · Diantar"
+                      : "Online · Ambil di toko"}
                 </TableCell>
                 <TableCell>
-                  <Select value={o.status} onValueChange={(v) => onStatusChange(o, v)}>
+                  <Select
+                    disabled={!!o.commission_member_id}
+                    value={o.status}
+                    onValueChange={(v) => onStatusChange(o, v)}
+                  >
                     <SelectTrigger data-testid={`order-status-${o.id}`} className="h-9 w-[150px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {ORDER_STATUSES.map((s) => (
-                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      {(o.channel === "offline" ? ["Selesai", "Dibatalkan"] : ORDER_STATUSES).map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {s}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -181,15 +227,17 @@ export function OrdersView({
                   {formatDate(o.updated_at)}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap">
-                  <Button
-                    data-testid={`share-order-${o.id}`}
-                    size="sm"
-                    variant="ghost"
-                    title="Kirim kode ke pembeli"
-                    onClick={() => onShare(o)}
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                  </Button>
+                  {o.channel !== "offline" && (
+                    <Button
+                      data-testid={`share-order-${o.id}`}
+                      size="sm"
+                      variant="ghost"
+                      title="Kirim kode ke pembeli"
+                      onClick={() => onShare(o)}
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </Button>
+                  )}
                   <Button
                     data-testid={`edit-order-${o.id}`}
                     size="sm"
@@ -199,15 +247,17 @@ export function OrdersView({
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
-                  <Button
-                    data-testid={`delete-order-${o.id}`}
-                    size="sm"
-                    variant="ghost"
-                    title="Hapus"
-                    onClick={() => onDelete(o)}
-                  >
-                    <Trash2 className="h-4 w-4 text-brand-ink" />
-                  </Button>
+                  {!o.member_pk && !o.points_history && !o.commission_member_id && (
+                    <Button
+                      data-testid={`delete-order-${o.id}`}
+                      size="sm"
+                      variant="ghost"
+                      title="Hapus"
+                      onClick={() => onDelete(o)}
+                    >
+                      <Trash2 className="h-4 w-4 text-brand-ink" />
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -221,6 +271,9 @@ export function OrdersView({
 // ===== Formulir tambah / edit =====
 export function OrderForm({ initial, onDone }) {
   const [form, setForm] = useState({
+    request_id: newId(),
+    member_username: initial?.member_username || "",
+    receipt: initial?.purchase_ref || "",
     customer_name: initial?.customer_name || "",
     items_summary: initial?.items_summary || "",
     total: initial?.total ?? 0,
@@ -230,6 +283,44 @@ export function OrderForm({ initial, onDone }) {
     coupon_code: initial?.coupon_code || "",
   });
   const [saving, setSaving] = useState(false);
+  const buyer = useBuyer(form.member_username);
+  const offline = initial?.channel === "offline";
+  const legacy = !!initial?.commission_member_id;
+  const paste = (e) => {
+    e.preventDefault();
+    const lines = e.clipboardData
+      .getData("text")
+      .split(/\r?\n/)
+      .map((s) => s.trim());
+    const reversed = [...lines].reverse();
+    const get = (prefix) =>
+      reversed
+        .find((l) => l.startsWith(prefix))
+        ?.slice(prefix.length)
+        .trim() || "";
+    const receipt = get("Referensi:").toUpperCase();
+    const total = get("Total:").replace(/\D/g, "");
+    if (!/^WA-[A-F0-9]{16}$/.test(receipt) || !total) {
+      toast.error("Salin pesan lengkap dari keranjang, termasuk referensi WA. Kamu juga bisa isi manual.");
+      return;
+    }
+    const summary = lines
+      .filter((l) => /^\d+\. .+ x\d+ — Rp/.test(l))
+      .map((l) => l.split(" — Rp")[0])
+      .join("\n");
+    setForm((prev) => ({
+      ...prev,
+      receipt,
+      total,
+      customer_name: get("Nama:"),
+      member_username: get("Username member:"),
+      delivery_method: get("Pengiriman:") === "Diantar" ? "delivery" : "pickup",
+      items_summary: summary,
+      coupon_code: get("Kupon:").split(" ")[0],
+      status: "Diterima",
+    }));
+    toast.success("Data terisi. Cocokkan isi pesanan, username, dan nilai pembayaran.");
+  };
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async (e) => {
@@ -255,6 +346,63 @@ export function OrderForm({ initial, onDone }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {!initial && (
+        <div className="bg-accent rounded-xl p-3 text-sm">
+          <label>
+            Isi cepat dari WhatsApp
+            <Textarea
+              rows={2}
+              className="mt-1 bg-background"
+              value=""
+              onChange={() => {}}
+              onPaste={paste}
+              placeholder="Tempel pesan keranjang di sini, atau isi manual di bawah."
+            />
+          </label>
+          <p className="mt-1 text-xs">
+            Cek ulang total dan nama. Alamat dan catatan tidak disalin ke ringkasan.
+          </p>
+        </div>
+      )}
+      {!offline && (
+        <label className="block text-sm">
+          Referensi WhatsApp atau nota (opsional)
+          <Input
+            className="mt-1"
+            disabled={!!initial}
+            maxLength={60}
+            value={form.receipt}
+            onChange={(e) => change("receipt", e.target.value)}
+            placeholder="WA-… atau nomor unik"
+          />
+        </label>
+      )}
+      <label className="block text-sm">
+        Username member {offline ? "" : "(opsional)"}
+        <Input
+          data-testid="order-username"
+          className="mt-1"
+          value={form.member_username}
+          disabled={legacy}
+          required={offline}
+          maxLength={30}
+          autoCapitalize="none"
+          autoComplete="off"
+          onChange={(e) => change("member_username", e.target.value)}
+          placeholder="Username untuk poin belanja"
+        />
+      </label>
+      {legacy ? (
+        <p className="text-xs text-muted-foreground">
+          Nilai dan status dilindungi karena pesanan ini memiliki komisi lama.
+        </p>
+      ) : buyer?.error ? (
+        <p className="text-xs text-danger-ink">{buyer.error}</p>
+      ) : buyer ? (
+        <p className="text-sm text-brand-ink">
+          {buyer.name} · {pointsText(buyer.balance)} tersedia
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <Label>Nama Pembeli</Label>
@@ -282,8 +430,9 @@ export function OrderForm({ initial, onDone }) {
           </p>
         </div>
         <div>
-          <Label>Total (Rp)</Label>
+          <Label>Total setelah diskon, tanpa ongkir (Rp)</Label>
           <Input
+            disabled={legacy}
             data-testid="form-order-total"
             type="number"
             min="0"
@@ -294,7 +443,11 @@ export function OrderForm({ initial, onDone }) {
         </div>
         <div>
           <Label>Pengambilan</Label>
-          <Select value={form.delivery_method} onValueChange={(v) => change("delivery_method", v)}>
+          <Select
+            disabled={offline}
+            value={form.delivery_method}
+            onValueChange={(v) => change("delivery_method", v)}
+          >
             <SelectTrigger data-testid="form-order-method" className="mt-1">
               <SelectValue />
             </SelectTrigger>
@@ -306,13 +459,15 @@ export function OrderForm({ initial, onDone }) {
         </div>
         <div className="col-span-2">
           <Label>Status</Label>
-          <Select value={form.status} onValueChange={(v) => change("status", v)}>
+          <Select disabled={legacy} value={form.status} onValueChange={(v) => change("status", v)}>
             <SelectTrigger data-testid="form-order-status" className="mt-1">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ORDER_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>{s}</SelectItem>
+              {(offline ? ["Selesai", "Dibatalkan"] : ORDER_STATUSES).map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -320,6 +475,7 @@ export function OrderForm({ initial, onDone }) {
         <div className="col-span-2">
           <Label>Kode Kupon yang Dipakai (opsional)</Label>
           <Input
+            disabled={offline || legacy}
             data-testid="form-order-coupon"
             value={form.coupon_code}
             onChange={(e) => change("coupon_code", e.target.value.toUpperCase())}
@@ -346,7 +502,14 @@ export function OrderForm({ initial, onDone }) {
         <Button
           data-testid="form-order-submit"
           type="submit"
-          disabled={saving}
+          disabled={
+            saving ||
+            !!(
+              form.member_username.trim() &&
+              (!buyer || buyer.error) &&
+              form.member_username !== initial?.member_username
+            )
+          }
           className="rounded-full bg-brand hover:bg-brand-hover text-white"
         >
           {saving ? "Menyimpan…" : initial ? "Simpan Perubahan" : "Buat Pesanan"}
@@ -382,13 +545,14 @@ export function ShareDialog({ order, onClose }) {
       <DialogContent data-testid="share-order-dialog" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Kirim kode ke pembeli</DialogTitle>
-          <DialogDescription>
-            Salin pesan ini lalu kirim lewat WhatsApp ke pembeli.
-          </DialogDescription>
+          <DialogDescription>Salin pesan ini lalu kirim lewat WhatsApp ke pembeli.</DialogDescription>
         </DialogHeader>
         <div className="rounded-2xl border border-border bg-background p-4">
           <div className="text-xs uppercase tracking-widest text-muted-foreground">Kode pesanan</div>
-          <code data-testid="share-order-code" className="mt-1 block font-mono text-xl font-bold text-foreground">
+          <code
+            data-testid="share-order-code"
+            className="mt-1 block font-mono text-xl font-bold text-foreground"
+          >
             {order.code}
           </code>
         </div>
@@ -424,17 +588,22 @@ export default function OrdersTab() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [query, setQuery] = useState("");
 
+  const seq = useRef(0);
   const load = useCallback(() => {
+    const call = ++seq.current;
     api
-      .get("/admin/orders")
-      .then((r) => setOrders(r.data || []))
+      .get("/admin/orders", { params: { q: query.trim() } })
+      .then((r) => {
+        if (call === seq.current) setOrders(r.data || []);
+      })
       .catch(() => toast.error("Gagal memuat pesanan"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [query]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const timer = setTimeout(load, query ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [load, query]);
 
   const changeStatus = async (order, status) => {
     if (status === order.status) return;
@@ -475,20 +644,30 @@ export default function OrdersTab() {
         setStatusFilter={setStatusFilter}
         query={query}
         setQuery={setQuery}
-        onAdd={() => { setEditing(null); setFormOpen(true); }}
-        onEdit={(o) => { setEditing(o); setFormOpen(true); }}
+        onAdd={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
+        onEdit={(o) => {
+          setEditing(o);
+          setFormOpen(true);
+        }}
         onDelete={remove}
         onShare={setShareOrder}
         onStatusChange={changeStatus}
       />
 
-      <Dialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(o) => {
+          setFormOpen(o);
+          if (!o) setEditing(null);
+        }}
+      >
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Pesanan" : "Tambah Pesanan"}</DialogTitle>
-            <DialogDescription>
-              Kode pesanan dibuat otomatis setelah disimpan.
-            </DialogDescription>
+            <DialogDescription>Kode pesanan dibuat otomatis setelah disimpan.</DialogDescription>
           </DialogHeader>
           <OrderForm key={editing ? editing.id : "baru"} initial={editing} onDone={handleSaved} />
         </DialogContent>

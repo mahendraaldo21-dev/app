@@ -20,11 +20,14 @@ import { toast } from "sonner";
 import OrdersTab from "@/components/OrdersTab";
 import CouponsManager from "@/components/CouponsManager";
 import MembersManager from "@/components/MembersManager";
+import Counter from "@/components/Counter";
+import RewardsManager from "@/components/RewardsManager";
 import ReviewsManager from "@/components/ReviewsManager";
 import ProductFormV2 from "@/components/ProductFormV2";
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const [cashier,setCashier]=useState(false);
   const [authed, setAuthed] = useState(false);
   const [username, setUsername] = useState("");
 
@@ -35,7 +38,7 @@ export default function AdminPage() {
       return;
     }
     api.get("/auth/me")
-      .then((r) => { setUsername(r.data.username); setAuthed(true); })
+      .then((r) => { setUsername(r.data.username); setCashier(r.data.role==="cashier"); setAuthed(true); })
       .catch(() => {
         localStorage.removeItem("ll_token");
         navigate("/admin/login");
@@ -56,7 +59,7 @@ export default function AdminPage() {
         <div>
           <div className="text-xs uppercase tracking-widest text-muted-foreground inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-brand-ink" />
-            Panel Admin
+            {cashier?"Kasir":"Panel Admin"}
           </div>
           <h1 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight mt-1">
             Halo, {username}
@@ -72,9 +75,11 @@ export default function AdminPage() {
         </Button>
       </div>
 
-      <Tabs defaultValue="products" className="mt-8">
+      {cashier?<div className="mt-6"><Counter/></div>:<Tabs defaultValue="products" className="mt-8">
         <TabsList className="admin-tabs bg-muted rounded-xl p-1">
           <TabsTrigger data-testid="tab-products" value="products" className="rounded-full">Produk</TabsTrigger>
+          <TabsTrigger data-testid="tab-cashier" value="cashier" className="rounded-full">Kasir</TabsTrigger>
+          <TabsTrigger data-testid="tab-points" value="points" className="rounded-full">Poin &amp; hadiah</TabsTrigger>
           <TabsTrigger data-testid="tab-orders" value="orders" className="rounded-full">Pesanan</TabsTrigger>
           <TabsTrigger data-testid="tab-reviews" value="reviews" className="rounded-full">Ulasan</TabsTrigger>
           <TabsTrigger data-testid="tab-categories" value="categories" className="rounded-full">Kategori</TabsTrigger>
@@ -86,6 +91,8 @@ export default function AdminPage() {
         </TabsList>
 
         <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
+        <TabsContent value="cashier" className="mt-6"><Counter/></TabsContent>
+        <TabsContent value="points" className="mt-6"><RewardsManager/></TabsContent>
         <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
         <TabsContent value="reviews" className="mt-6"><ReviewsManager /></TabsContent>
         <TabsContent value="categories" className="mt-6"><CategoriesTab /></TabsContent>
@@ -94,7 +101,7 @@ export default function AdminPage() {
         <TabsContent value="maps" className="mt-6"><MapsTab /></TabsContent>
         <TabsContent value="settings" className="mt-6"><AccountTab onUsernameChange={setUsername} /></TabsContent>
         <TabsContent value="members" className="mt-6"><MembersManager /></TabsContent>
-      </Tabs>
+      </Tabs>}
     </div>
   );
 }

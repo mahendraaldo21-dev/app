@@ -150,3 +150,15 @@
   .store-promo-slide { height: clamp(160px, 63vw, 345px); }
   .store-promo-arrow { width: 35px; height: 35px; }
 }
+
+@media (min-width: 681px) and (max-width: 980px) {
+  .store-nav { grid-template-columns: auto 1fr auto; gap: 6px; }
+  .store-nav-links { justify-content:center; gap: 1px; }
+  .store-nav-links a { font-size:12px; padding-inline:6px; }
+  .store-cart-label { display:none; }
+  .store-brand { font-size:21px; }
+}
+@media (max-width: 395px) {
+  .store-nav-links {gap:0;}
+  .store-nav-links a {padding-inline:2px;}
+}

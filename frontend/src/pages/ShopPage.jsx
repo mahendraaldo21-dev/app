@@ -48,7 +48,7 @@ export default function ShopPage() {
 
   useEffect(() => {
     return applyPageSeo({
-      title: "Katalog Alat Rumah Tangga - Toko Lawanglimo Ambarawa",
+      title: "Katalog Belanja - Toko Lawanglimo Ambarawa",
       description:
         "Cari alat rumah tangga dan kebutuhan harian di Toko Lawanglimo Ambarawa. Bisa ambil di toko atau pesan lewat WhatsApp.",
       canonicalPath: "/shop",
@@ -135,7 +135,7 @@ export default function ShopPage() {
         <div>
           <p className="commerce-hero-location">Toko Lawanglimo · Ambarawa</p>
           <h1>Katalog produk</h1>
-          <p className="commerce-hero-description">Cari alat dapur dan perlengkapan rumah dari toko kami.</p>
+          <p className="commerce-hero-description">Temukan kebutuhan sehari-hari dan perlengkapan rumah dalam satu katalog.</p>
         </div>
         <Link to="/cart" className="commerce-hero-link">
           <ShoppingBag size={18} aria-hidden="true" /> Lihat keranjang

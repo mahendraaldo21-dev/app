@@ -36,7 +36,7 @@ export default function AdminLoginPage() {
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white mx-auto">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 font-heading text-2xl font-semibold">Login Admin</h1>
+          <h1 className="mt-4 font-heading text-2xl font-semibold">Login Admin & Kasir</h1>
           <p className="mt-1 text-sm text-muted-foreground">Masuk untuk mengelola toko</p>
         </div>
 
@@ -87,9 +87,6 @@ export default function AdminLoginPage() {
               Lupa password?
             </Link>
           </div>
-          <p className="text-[11px] text-center text-muted-foreground">
-            Default: <code>admin</code> / <code>admin123</code> — segera ganti setelah login.
-          </p>
         </form>
       </div>
     </div>

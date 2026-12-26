@@ -9,7 +9,7 @@ export default function Footer() {
       <div className="store-wrap store-footer-grid">
         <div>
           <Link to="/" className="store-brand">Lawanglimo</Link>
-          <p>Perlengkapan rumah tangga dari Ambarawa.</p>
+          <p>Belanja harian dan perlengkapan rumah di Ambarawa.</p>
         </div>
         <nav aria-label="Tautan toko">
           <h2>Belanja</h2>

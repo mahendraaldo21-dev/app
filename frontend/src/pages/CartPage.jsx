@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import "./CommercePages.css";
 import { Link } from "react-router-dom";
+import { memberApi } from "@/lib/memberApi";
+import { newId } from "@/lib/points";
 import { useCart } from "@/lib/cart";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
 import { calcDiscount, describeCoupon } from "@/lib/discount";
@@ -8,7 +10,22 @@ import { productPath } from "@/lib/seo";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, ArrowRight, ArrowUpRight, BadgePercent, ImageOff, MessageCircle, Minus, Plus, ReceiptText, ShoppingBag, Store, Trash2, Truck, ZoomIn } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BadgePercent,
+  ImageOff,
+  MessageCircle,
+  Minus,
+  Plus,
+  ReceiptText,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Truck,
+  ZoomIn,
+} from "lucide-react";
 import { toast } from "sonner";
 
 // Baris kupon di ringkasan: potongan, penjelasan kalau belum memenuhi syarat,
@@ -18,7 +35,9 @@ export function DiscountRows({ appliedDiscount, discountInfo, discountAmount }) 
   return (
     <>
       <div className="flex justify-between text-brand-ink">
-        <span>Kupon ({appliedDiscount.code} · {describeCoupon(appliedDiscount)})</span>
+        <span>
+          Kupon ({appliedDiscount.code} · {describeCoupon(appliedDiscount)})
+        </span>
         <span data-testid="summary-discount">-{formatRupiah(discountAmount)}</span>
       </div>
       {discountInfo.reason ? (
@@ -41,6 +60,22 @@ export default function CartPage() {
   const [appliedDiscount, setAppliedDiscount] = useState(null); // aturan kupon dari server
   const [checking, setChecking] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("pickup"); // "pickup" atau "delivery"
+  const [memberName, setMemberName] = useState("");
+  const [reference] = useState(() => "WA-" + newId().replace(/-/g, "").slice(0, 16).toUpperCase());
+  useEffect(() => {
+    let active = true;
+    if (localStorage.getItem("ll_member_token")) {
+      memberApi
+        .get("/member/identity")
+        .then((r) => {
+          if (active) setMemberName((current) => current || r.data.member_id);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
   const [customerName, setCustomerName] = useState("");
   const [address, setAddress] = useState("");
   const [zoomState, setZoomState] = useState(null);
@@ -121,6 +156,8 @@ export default function CartPage() {
       msg += `\nPengiriman: Ambil di toko`;
       if (customerName.trim()) msg += `\nNama: ${customerName.trim()}`;
     }
+    msg += `\nReferensi: ${reference}`;
+    if (memberName.trim()) msg += `\nUsername member: ${memberName.toLowerCase().trim()}`;
     msg += `\n\nMohon info ketersediaannya, terima kasih!`;
     return msg;
   };
@@ -131,6 +168,8 @@ export default function CartPage() {
       toast.error("Isi nama dan alamat pengiriman dulu");
       return;
     }
+    if (memberName.trim() && !/^[a-zA-Z0-9._-]{3,30}$/.test(memberName.trim()))
+      return toast.error("Periksa username member atau kosongkan jika belum menjadi member.");
     const url = `https://wa.me/${STORE_INFO.phone_wa}?text=${encodeURIComponent(buildWaMessage())}`;
     window.open(url, "_blank");
   };
@@ -139,11 +178,15 @@ export default function CartPage() {
     return (
       <div data-testid="cart-page" className="store-wrap commerce-page">
         <section className="checkout-empty">
-          <span className="checkout-icon"><ShoppingBag size={25} aria-hidden="true" /></span>
+          <span className="checkout-icon">
+            <ShoppingBag size={25} aria-hidden="true" />
+          </span>
           <h1>Keranjang masih kosong</h1>
           <p>Pilih barang di katalog untuk mulai belanja.</p>
           <Button asChild className="bg-brand hover:bg-brand-hover text-white">
-            <Link to="/shop" data-testid="empty-cart-shop-btn">Lihat katalog <ArrowRight size={17} aria-hidden="true" /></Link>
+            <Link to="/shop" data-testid="empty-cart-shop-btn">
+              Lihat katalog <ArrowRight size={17} aria-hidden="true" />
+            </Link>
           </Button>
         </section>
       </div>
@@ -159,7 +202,9 @@ export default function CartPage() {
         <div>
           <p className="commerce-hero-location">Pesanan Lawanglimo</p>
           <h1>Keranjang belanja</h1>
-          <p className="commerce-hero-description">Periksa barang dan pilih cara pengambilan sebelum pesan lewat WhatsApp.</p>
+          <p className="commerce-hero-description">
+            Periksa barang dan pilih cara pengambilan sebelum pesan lewat WhatsApp.
+          </p>
         </div>
         <Link to="/shop" className="commerce-hero-link">
           <ArrowLeft size={18} aria-hidden="true" /> Lanjut belanja
@@ -170,8 +215,13 @@ export default function CartPage() {
         <div className="checkout-content">
           <section className="checkout-panel" aria-labelledby="checkout-items-title">
             <div className="checkout-panel-heading">
-              <span className="checkout-icon"><ShoppingBag size={19} aria-hidden="true" /></span>
-              <div><h2 id="checkout-items-title">Barang pesanan</h2><p>{itemCount} barang</p></div>
+              <span className="checkout-icon">
+                <ShoppingBag size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="checkout-items-title">Barang pesanan</h2>
+                <p>{itemCount} barang</p>
+              </div>
             </div>
 
             <ul className="checkout-items">
@@ -179,66 +229,136 @@ export default function CartPage() {
                 <li key={it.id} data-testid={`cart-item-${it.id}`} className="checkout-item">
                   <CartItemThumb item={it} onZoom={(index) => setZoomState({ product: it, index })} />
                   <div className="checkout-item-info">
-                    <Link to={productPath({ id: it.product_id || String(it.id).split("::")[0], name: it.name })}
-                      className="checkout-item-name">{it.name}</Link>
-                    {it.variant_name && <p>{it.variant_label || "Varian"} · {it.variant_name}</p>}
+                    <Link
+                      to={productPath({ id: it.product_id || String(it.id).split("::")[0], name: it.name })}
+                      className="checkout-item-name"
+                    >
+                      {it.name}
+                    </Link>
+                    {it.variant_name && (
+                      <p>
+                        {it.variant_label || "Varian"} · {it.variant_name}
+                      </p>
+                    )}
                     <p>{formatRupiah(it.price)} / barang</p>
                   </div>
                   <span className="checkout-line-total">{formatRupiah(it.price * it.qty)}</span>
                   <div className="checkout-item-controls">
                     <div className="checkout-quantity" role="group" aria-label={`Jumlah ${it.name}`}>
-                      <button type="button" data-testid={`qty-dec-${it.id}`} aria-label="Kurangi jumlah"
-                        onClick={() => updateQty(it.id, it.qty - 1)}><Minus size={15} aria-hidden="true" /></button>
-                      <span data-testid={`qty-${it.id}`} aria-live="polite">{it.qty}</span>
-                      <button type="button" data-testid={`qty-inc-${it.id}`} aria-label="Tambah jumlah"
-                        onClick={() => updateQty(it.id, it.qty + 1)}><Plus size={15} aria-hidden="true" /></button>
+                      <button
+                        type="button"
+                        data-testid={`qty-dec-${it.id}`}
+                        aria-label="Kurangi jumlah"
+                        onClick={() => updateQty(it.id, it.qty - 1)}
+                      >
+                        <Minus size={15} aria-hidden="true" />
+                      </button>
+                      <span data-testid={`qty-${it.id}`} aria-live="polite">
+                        {it.qty}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`qty-inc-${it.id}`}
+                        aria-label="Tambah jumlah"
+                        onClick={() => updateQty(it.id, it.qty + 1)}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
                     </div>
-                    <button type="button" data-testid={`remove-item-${it.id}`} onClick={() => removeItem(it.id)}
-                      className="checkout-remove" aria-label={`Hapus ${it.name}`}>
+                    <button
+                      type="button"
+                      data-testid={`remove-item-${it.id}`}
+                      onClick={() => removeItem(it.id)}
+                      className="checkout-remove"
+                      aria-label={`Hapus ${it.name}`}
+                    >
                       <Trash2 size={15} aria-hidden="true" /> Hapus
                     </button>
                   </div>
-                  <Input type="text" data-testid={`note-input-${it.id}`} aria-label={`Catatan untuk ${it.name}`}
-                    placeholder="Catatan barang (opsional)" value={notes[it.id] || ""}
-                    onChange={(e) => setNote(it.id, e.target.value)} maxLength={150} className="checkout-note" />
+                  <Input
+                    type="text"
+                    data-testid={`note-input-${it.id}`}
+                    aria-label={`Catatan untuk ${it.name}`}
+                    placeholder="Catatan barang (opsional)"
+                    value={notes[it.id] || ""}
+                    onChange={(e) => setNote(it.id, e.target.value)}
+                    maxLength={150}
+                    className="checkout-note"
+                  />
                 </li>
               ))}
             </ul>
 
-            <button type="button" data-testid="clear-cart-btn" onClick={clearCart} className="checkout-clear">
+            <button
+              type="button"
+              data-testid="clear-cart-btn"
+              onClick={clearCart}
+              className="checkout-clear"
+            >
               Kosongkan keranjang
             </button>
           </section>
 
           <section className="checkout-panel" aria-labelledby="checkout-delivery-title">
             <div className="checkout-panel-heading">
-              <span className="checkout-icon"><Truck size={19} aria-hidden="true" /></span>
+              <span className="checkout-icon">
+                <Truck size={19} aria-hidden="true" />
+              </span>
               <h2 id="checkout-delivery-title">Pengambilan barang</h2>
             </div>
             <div className="checkout-methods" role="group" aria-label="Cara pengambilan">
-              <button type="button" data-testid="delivery-pickup-btn" aria-pressed={!isDelivery} onClick={() => setDeliveryMethod("pickup")}>
-                <Store size={19} aria-hidden="true" /><span>Ambil di toko</span>
+              <button
+                type="button"
+                data-testid="delivery-pickup-btn"
+                aria-pressed={!isDelivery}
+                onClick={() => setDeliveryMethod("pickup")}
+              >
+                <Store size={19} aria-hidden="true" />
+                <span>Ambil di toko</span>
               </button>
-              <button type="button" data-testid="delivery-send-btn" aria-pressed={isDelivery} onClick={() => setDeliveryMethod("delivery")}>
-                <Truck size={19} aria-hidden="true" /><span>Diantar</span>
+              <button
+                type="button"
+                data-testid="delivery-send-btn"
+                aria-pressed={isDelivery}
+                onClick={() => setDeliveryMethod("delivery")}
+              >
+                <Truck size={19} aria-hidden="true" />
+                <span>Diantar</span>
               </button>
             </div>
             <label className="checkout-field">
               <span>{isDelivery ? "Nama penerima" : "Nama (opsional)"}</span>
-              <Input data-testid="customer-name-input" autoComplete="name" aria-required={isDelivery}
-                placeholder="Masukkan nama" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+              <Input
+                data-testid="customer-name-input"
+                autoComplete="name"
+                aria-required={isDelivery}
+                placeholder="Masukkan nama"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+              />
             </label>
             {isDelivery && (
               <>
                 <label className="checkout-field">
                   <span>Alamat lengkap</span>
-                  <textarea data-testid="address-input" placeholder="Nama jalan, nomor rumah, dan patokan"
-                    aria-required="true" autoComplete="street-address" value={address}
-                    onChange={(e) => setAddress(e.target.value)} rows={3} />
+                  <textarea
+                    data-testid="address-input"
+                    placeholder="Nama jalan, nomor rumah, dan patokan"
+                    aria-required="true"
+                    autoComplete="street-address"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    rows={3}
+                  />
                 </label>
                 <p className="checkout-hint">
                   Ongkir dikonfirmasi admin lewat WhatsApp.
-                  <a href="/kalkulator-ongkir.html" target="_blank" rel="noreferrer" data-testid="ongkir-calc-link">
+                  <a
+                    href="/kalkulator-ongkir.html"
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid="ongkir-calc-link"
+                  >
                     Hitung perkiraan ongkir <ArrowUpRight size={14} aria-hidden="true" />
                   </a>
                 </p>
@@ -249,21 +369,52 @@ export default function CartPage() {
 
         <aside className="checkout-panel checkout-summary" aria-labelledby="checkout-summary-title">
           <div className="checkout-panel-heading">
-            <span className="checkout-icon"><ReceiptText size={19} aria-hidden="true" /></span>
+            <span className="checkout-icon">
+              <ReceiptText size={19} aria-hidden="true" />
+            </span>
             <h2 id="checkout-summary-title">Ringkasan pesanan</h2>
           </div>
 
+          <label className="checkout-field">
+            <span>Username member (opsional)</span>
+            <Input
+              value={memberName}
+              autoCapitalize="none"
+              autoComplete="off"
+              maxLength={30}
+              placeholder="Contoh, budi123"
+              onChange={(e) => setMemberName(e.target.value)}
+              data-testid="cart-member"
+            />
+          </label>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Username ikut dikirim ke admin. Poin masuk setelah pesanan selesai.
+          </p>
           <label htmlFor="checkout-coupon" className="checkout-coupon-label">
             <BadgePercent size={17} aria-hidden="true" /> Kode kupon
           </label>
           <div className="checkout-coupon">
-            <Input id="checkout-coupon" data-testid="discount-input" placeholder="Masukkan kode" value={discountCode}
-              onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} disabled={!!appliedDiscount} />
+            <Input
+              id="checkout-coupon"
+              data-testid="discount-input"
+              placeholder="Masukkan kode"
+              value={discountCode}
+              onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
+              disabled={!!appliedDiscount}
+            />
             {appliedDiscount ? (
-              <Button data-testid="remove-discount-btn" onClick={removeDiscount} variant="outline">Hapus</Button>
+              <Button data-testid="remove-discount-btn" onClick={removeDiscount} variant="outline">
+                Hapus
+              </Button>
             ) : (
-              <Button data-testid="apply-discount-btn" onClick={applyDiscount} disabled={checking}
-                className="bg-brand hover:bg-brand-hover text-white">{checking ? "Cek…" : "Pakai"}</Button>
+              <Button
+                data-testid="apply-discount-btn"
+                onClick={applyDiscount}
+                disabled={checking}
+                className="bg-brand hover:bg-brand-hover text-white"
+              >
+                {checking ? "Cek…" : "Pakai"}
+              </Button>
             )}
           </div>
 
@@ -272,10 +423,19 @@ export default function CartPage() {
               <span>Subtotal barang</span>
               <strong data-testid="summary-subtotal">{formatRupiah(subtotal)}</strong>
             </div>
-            <DiscountRows appliedDiscount={appliedDiscount} discountInfo={discountInfo} discountAmount={discountAmount} />
+            <DiscountRows
+              appliedDiscount={appliedDiscount}
+              discountInfo={discountInfo}
+              discountAmount={discountAmount}
+            />
             <div className="checkout-total">
-              <div><strong>Total belanja</strong>{isDelivery && <p>Belum termasuk ongkir</p>}</div>
-              <strong data-testid="summary-total" aria-live="polite">{formatRupiah(total)}</strong>
+              <div>
+                <strong>Total belanja</strong>
+                {isDelivery && <p>Belum termasuk ongkir</p>}
+              </div>
+              <strong data-testid="summary-total" aria-live="polite">
+                {formatRupiah(total)}
+              </strong>
             </div>
           </div>
 
@@ -347,9 +507,7 @@ function CartItemThumb({ item, onZoom }) {
                 setImgIndex(idx);
               }}
               className={`h-1 rounded-full transition-all duration-150 ${
-                idx === safeIndex
-                  ? "w-3 bg-white"
-                  : "w-1 bg-white/60 hover:bg-white/90"
+                idx === safeIndex ? "w-3 bg-white" : "w-1 bg-white/60 hover:bg-white/90"
               }`}
             />
           ))}

@@ -49,7 +49,7 @@ export default function MemberLoginPage() {
         Masuk sebagai member
       </h1>
       <p className="mt-3 leading-relaxed text-muted-foreground">
-        Lihat kode afiliasi, pesanan yang memakai kodemu, dan komisimu.
+        Cek poin belanja di toko dan online, lalu pilih hadiahmu.
       </p>
 
       <form
@@ -57,7 +57,7 @@ export default function MemberLoginPage() {
         className="mt-8 space-y-4 rounded-3xl border border-border bg-card soft-shadow p-6"
       >
         <div>
-          <Label htmlFor="member-id">ID member</Label>
+          <Label htmlFor="member-id">Username member</Label>
           <Input
             id="member-id"
             data-testid="member-id-input"

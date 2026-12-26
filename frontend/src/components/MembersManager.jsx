@@ -1,18 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, formatRupiah } from "@/lib/api";
 import { describeCoupon } from "@/lib/discount";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
+import { dateText, errorText, newId, pointsText } from "@/lib/points";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Pencil, Trash2, Wallet, Users } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,32 +22,12 @@ function errText(err, fallback) {
   return typeof d === "string" ? d : fallback;
 }
 
-function formatDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
-}
-
-export function commissionText(m) {
-  const base =
-    m.commission_type === "fixed"
-      ? `${formatRupiah(m.commission_value)} / pesanan`
-      : `${m.commission_value}% dari total`;
-  const cap = Number(m.commission_cap) || 0;
-  return cap > 0 ? `${base}, maks. ${formatRupiah(cap)}` : base;
-}
-
 export function buildMemberPayload(form, isEdit) {
   const base = {
     name: form.name.trim(),
     discount_percent: parseFloat(form.discount_percent) || 0,
     max_discount: parseFloat(form.max_discount) || 0,
     min_purchase: parseFloat(form.min_purchase) || 0,
-    commission_type: form.commission_type === "fixed" ? "fixed" : "percent",
-    commission_value: parseFloat(form.commission_value) || 0,
-    commission_cap: parseFloat(form.commission_cap) || 0,
-    min_payout: parseFloat(form.min_payout) || 0,
   };
   if (isEdit) {
     if (form.password) base.new_password = form.password;
@@ -61,13 +42,23 @@ export function buildMemberPayload(form, isEdit) {
 }
 
 // ===== Daftar member (tampilan saja) =====
-export function MembersView({ members, loading, onAdd, onEdit, onBalance, onToggle, onDelete }) {
+export function MembersView({
+  members,
+  query,
+  setQuery,
+  loading,
+  onAdd,
+  onEdit,
+  onBalance,
+  onToggle,
+  onDelete,
+}) {
   return (
     <div className="bg-card rounded-3xl border border-border soft-shadow p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-brand-ink" />
-          <h2 className="font-heading text-xl font-semibold">Member dan Afiliasi</h2>
+          <h2 className="font-heading text-xl font-semibold">Member dan poin</h2>
         </div>
         <Button
           data-testid="add-member-btn"
@@ -78,12 +69,21 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-        Tiap member punya <strong>kode afiliasi</strong> yang bekerja sebagai kupon untuk pembeli.
-        Saat pesanan berstatus <strong>Selesai</strong> dan kode itu dicantumkan di tab{" "}
-        <strong>Pesanan</strong>, komisi member dihitung otomatis. Catat uang yang sudah dikirim
-        lewat tombol <strong>Saldo</strong>.
+        Gunakan username saat mencatat belanja. Kelola hadiah dan tarif di tab Poin &amp; hadiah.
       </p>
 
+      <Input
+        className="mt-4 h-11 rounded-full"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Cari nama atau username member…"
+        aria-label="Cari member"
+      />
+      {members.length === 500 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          500 hasil terbaru. Cari username untuk menemukan akun lama.
+        </p>
+      )}
       <div className="mt-5 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -91,7 +91,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
               <TableHead>Member</TableHead>
               <TableHead>Kode</TableHead>
               <TableHead>Diskon pembeli</TableHead>
-              <TableHead>Komisi</TableHead>
+
               <TableHead>Pesanan</TableHead>
               <TableHead>Saldo</TableHead>
               <TableHead>Status</TableHead>
@@ -101,7 +101,7 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
           <TableBody>
             {members.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                   {loading ? "Memuat member…" : "Belum ada member."}
                 </TableCell>
               </TableRow>
@@ -118,22 +118,24 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                     <code className="font-mono font-semibold">{m.referral_code}</code>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
-                    {describeCoupon(m.coupon)}
+                    {m.coupon.discount_percent ? describeCoupon(m.coupon) : "—"}
                     {min > 0 ? (
                       <div className="text-xs text-muted-foreground">min. belanja {formatRupiah(min)}</div>
                     ) : null}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-sm">{commissionText(m)}</TableCell>
+
                   <TableCell className="whitespace-nowrap text-sm">
                     {m.stats.orders_in_progress} proses · {m.stats.orders_completed} selesai
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="font-medium" data-testid={`member-balance-${m.id}`}>
-                      {formatRupiah(m.stats.balance)}
+                      {pointsText(m.stats.balance)}
                     </div>
-                    {m.stats.can_withdraw ? (
-                      <div className="text-xs text-success-ink">bisa dicairkan</div>
-                    ) : null}
+                    {m.stats.legacy_rupiah !== 0 && (
+                      <div className="text-xs text-gold-ink">
+                        Saldo lama {formatRupiah(m.stats.legacy_rupiah)}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span
@@ -151,10 +153,10 @@ export function MembersView({ members, loading, onAdd, onEdit, onBalance, onTogg
                       data-testid={`balance-member-${m.id}`}
                       size="sm"
                       variant="ghost"
-                      title="Saldo dan pencairan"
+                      title="Riwayat, koreksi dan konversi"
                       onClick={() => onBalance(m)}
                     >
-                      <Wallet className="h-4 w-4 mr-1" /> Saldo
+                      <Wallet className="h-4 w-4 mr-1" /> Poin
                     </Button>
                     <Button
                       data-testid={`edit-member-${m.id}`}
@@ -205,10 +207,6 @@ export function MemberForm({ initial, onDone }) {
     discount_percent: coupon.discount_percent ?? "",
     max_discount: coupon.max_discount > 0 ? coupon.max_discount : "",
     min_purchase: coupon.min_purchase > 0 ? coupon.min_purchase : "",
-    commission_type: initial ? initial.commission_type || "percent" : "percent",
-    commission_value: initial ? initial.commission_value ?? 5 : 5,
-    commission_cap: initial && initial.commission_cap > 0 ? initial.commission_cap : "",
-    min_payout: initial ? initial.min_payout ?? 50000 : 50000,
   });
   const [saving, setSaving] = useState(false);
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -237,7 +235,7 @@ export function MemberForm({ initial, onDone }) {
     <form onSubmit={submit} className="space-y-5">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label>ID Member (untuk login)</Label>
+          <Label>Username member</Label>
           <Input
             data-testid="form-member-id"
             value={form.member_id}
@@ -263,7 +261,7 @@ export function MemberForm({ initial, onDone }) {
           <Label>{isEdit ? "Reset Password (opsional)" : "Password"}</Label>
           <Input
             data-testid="form-member-password"
-            type="text"
+            type="password"
             value={form.password}
             onChange={(e) => change("password", e.target.value)}
             placeholder="minimal 8 karakter"
@@ -273,40 +271,40 @@ export function MemberForm({ initial, onDone }) {
           />
         </div>
         <div>
-          <Label>Kode Afiliasi</Label>
+          <Label>Kode kupon (opsional)</Label>
           <Input
             data-testid="form-member-code"
             value={form.referral_code}
             onChange={(e) => change("referral_code", e.target.value.toUpperCase())}
-            placeholder="contoh: BUDI10"
+            placeholder="Otomatis"
             disabled={isEdit}
-            required
             className="mt-1"
           />
         </div>
         {isEdit ? (
           <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">
-            ID dan kode afiliasi tidak bisa diubah. Mengisi reset password akan mengeluarkan member
-            dari sesi login yang sedang aktif.
+            Username dan kode kupon tidak bisa diubah. Mengisi reset password akan mengeluarkan member dari
+            sesi login yang sedang aktif.
           </p>
         ) : null}
       </div>
 
       <div>
-        <div className="text-xs uppercase tracking-widest text-muted-foreground">Diskon untuk pembeli</div>
+        <div className="text-xs uppercase tracking-widest text-muted-foreground">
+          Diskon opsional untuk pembeli
+        </div>
         <div className="mt-2 grid grid-cols-3 gap-3">
           <div>
             <Label>Persen (%)</Label>
             <Input
               data-testid="form-member-discount"
               type="number"
-              min="1"
+              min={coupon.discount_percent ? 0.01 : 0}
               max="100"
               step="any"
               value={form.discount_percent}
               onChange={(e) => change("discount_percent", e.target.value)}
-              placeholder="5"
-              required
+              placeholder="0"
               className="mt-1"
             />
           </div>
@@ -335,65 +333,6 @@ export function MemberForm({ initial, onDone }) {
         </div>
       </div>
 
-      <div>
-        <div className="text-xs uppercase tracking-widest text-muted-foreground">Komisi untuk member</div>
-        <div className="mt-2 grid grid-cols-2 gap-3">
-          <div>
-            <Label>Jenis komisi</Label>
-            <Select value={form.commission_type} onValueChange={(v) => change("commission_type", v)}>
-              <SelectTrigger data-testid="form-member-ctype" className="mt-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="percent">Persen dari total pesanan</SelectItem>
-                <SelectItem value="fixed">Nominal tetap per pesanan</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label>{form.commission_type === "fixed" ? "Nominal (Rp)" : "Persen (%)"}</Label>
-            <Input
-              data-testid="form-member-cvalue"
-              type="number"
-              min="0"
-              step="any"
-              value={form.commission_value}
-              onChange={(e) => change("commission_value", e.target.value)}
-              required
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label>Maks. komisi per pesanan (Rp)</Label>
-            <Input
-              data-testid="form-member-ccap"
-              type="number"
-              min="0"
-              value={form.commission_cap}
-              onChange={(e) => change("commission_cap", e.target.value)}
-              placeholder="kosong = tanpa batas"
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label>Minimal pencairan (Rp)</Label>
-            <Input
-              data-testid="form-member-minpayout"
-              type="number"
-              min="0"
-              value={form.min_payout}
-              onChange={(e) => change("min_payout", e.target.value)}
-              className="mt-1"
-            />
-          </div>
-        </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          Komisi dihitung dari kolom <strong>Total</strong> pesanan (isi dengan jumlah yang dibayar
-          pembeli setelah diskon) dan hanya untuk pesanan berstatus Selesai. Mengubah aturan tidak
-          mengubah komisi pesanan yang sudah selesai.
-        </p>
-      </div>
-
       <DialogFooter>
         <Button
           data-testid="form-member-submit"
@@ -408,214 +347,178 @@ export function MemberForm({ initial, onDone }) {
   );
 }
 
-// ===== Saldo, pencairan, dan penyesuaian (tampilan saja) =====
-export function BalancePanel({ detail, form, setForm, onSubmit, onDeleteEntry, saving }) {
-  const s = detail.stats;
-  return (
-    <div data-testid="balance-panel">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Saldo</div>
-          <div data-testid="panel-balance" className="font-heading text-lg font-bold">{formatRupiah(s.balance)}</div>
-        </div>
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Dalam proses (perkiraan)</div>
-          <div className="font-heading text-lg font-bold">{formatRupiah(s.commission_pending)}</div>
-        </div>
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Total komisi</div>
-          <div className="font-heading text-lg font-bold">{formatRupiah(s.commission_earned)}</div>
-        </div>
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Sudah dibayar</div>
-          <div className="font-heading text-lg font-bold">{formatRupiah(s.paid)}</div>
-        </div>
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Penyesuaian</div>
-          <div className="font-heading text-lg font-bold">{formatRupiah(s.adjustments)}</div>
-        </div>
-        <div className="rounded-2xl border border-border bg-background p-3">
-          <div className="text-xs text-muted-foreground">Minimal pencairan</div>
-          <div className="font-heading text-lg font-bold">{formatRupiah(s.min_payout)}</div>
-        </div>
-      </div>
-
-      <form onSubmit={onSubmit} className="mt-5 rounded-2xl border border-border p-4">
-        <div className="text-xs uppercase tracking-widest text-muted-foreground">Catat transaksi</div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr]">
-          <div>
-            <Label>Jenis</Label>
-            <Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v })}>
-              <SelectTrigger data-testid="ledger-kind" className="mt-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="payout">Pencairan (uang sudah dikirim)</SelectItem>
-                <SelectItem value="adjustment">Penyesuaian saldo</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label>Jumlah (Rp)</Label>
-            <Input
-              data-testid="ledger-amount"
-              type="number"
-              value={form.amount}
-              onChange={(e) => setForm({ ...form, amount: e.target.value })}
-              required
-              className="mt-1"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <Label>Catatan{form.kind === "adjustment" ? " (wajib)" : " (opsional)"}</Label>
-            <Input
-              data-testid="ledger-note"
-              value={form.note}
-              onChange={(e) => setForm({ ...form, note: e.target.value })}
-              placeholder={form.kind === "payout" ? "contoh: Transfer BCA 28 Nov" : "contoh: Bonus kampanye"}
-              className="mt-1"
-            />
-          </div>
-        </div>
-        {form.kind === "adjustment" ? (
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Angka positif menambah saldo, angka negatif (contoh -20000) mengurangi saldo.
-          </p>
-        ) : (
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Pencairan tidak bisa melebihi saldo. Catat setelah uangnya benar-benar dikirim.
-          </p>
-        )}
-        <Button
-          data-testid="ledger-submit"
-          type="submit"
-          disabled={saving}
-          className="mt-3 rounded-full bg-brand hover:bg-brand-hover text-white"
-        >
-          {saving ? "Menyimpan…" : "Simpan"}
-        </Button>
-      </form>
-
-      <div className="mt-5">
-        <div className="text-xs uppercase tracking-widest text-muted-foreground">Riwayat</div>
-        {detail.ledger.length === 0 ? (
-          <p data-testid="ledger-empty" className="mt-2 text-sm text-muted-foreground">Belum ada catatan.</p>
-        ) : (
-          <ul data-testid="ledger-list" className="mt-2 divide-y divide-border text-sm">
-            {detail.ledger.map((e) => (
-              <li key={e.id} className="flex items-start justify-between gap-3 py-2.5">
-                <div>
-                  <div className="font-medium">
-                    {e.kind === "payout" ? "Pencairan" : "Penyesuaian"}
-                    <span className="ml-2 font-normal">
-                      {e.kind === "payout" ? "-" : e.amount >= 0 ? "+" : ""}
-                      {formatRupiah(e.amount)}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {formatDate(e.created_at)}
-                    {e.note ? ` · ${e.note}` : ""}
-                  </div>
-                </div>
-                <Button
-                  data-testid={`ledger-delete-${e.id}`}
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  title="Hapus catatan"
-                  onClick={() => onDeleteEntry(e)}
-                >
-                  <Trash2 className="h-4 w-4 text-brand-ink" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
+// Koreksi poin dan konversi saldo lama
 function BalanceDialogBody({ memberPk, onChanged }) {
   const [detail, setDetail] = useState(null);
-  const [form, setForm] = useState({ kind: "payout", amount: "", note: "" });
-  const [saving, setSaving] = useState(false);
-
-  const load = useCallback(() => {
-    api
-      .get(`/admin/members/${memberPk}`)
-      .then((r) => setDetail(r.data))
-      .catch((err) => toast.error(errText(err, "Gagal memuat saldo")));
-  }, [memberPk]);
-
+  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("adjustment");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [requestId, setRequestId] = useState(newId);
+  const load = useCallback(
+    () =>
+      api
+        .get("/admin/members/" + memberPk)
+        .then((r) => setDetail(r.data))
+        .catch((e) => toast.error(errorText(e))),
+    [memberPk],
+  );
   useEffect(() => {
     load();
   }, [load]);
-
+  if (!detail) return <p>Memuat…</p>;
+  const stats = detail.stats;
+  const converting = kind === "conversion";
   const submit = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    if (busy) return;
+    const message = converting
+      ? "Tukar seluruh saldo lama " +
+        formatRupiah(stats.legacy_rupiah) +
+        " menjadi " +
+        pointsText(amount) +
+        "? Konversi hanya bisa dilakukan sekali."
+      : "Catat perubahan " + pointsText(amount) + " untuk @" + detail.member_id + "?";
+    if (!window.confirm(message)) return;
+    setBusy(true);
     try {
-      await api.post(`/admin/members/${memberPk}/ledger`, {
-        kind: form.kind,
-        amount: parseFloat(form.amount) || 0,
-        note: form.note.trim(),
+      await api.post("/admin/members/" + memberPk + "/points", {
+        request_id: requestId,
+        kind,
+        amount: Number(amount),
+        note: note.trim(),
+        expected_rupiah: converting ? stats.legacy_rupiah : null,
       });
-      toast.success(form.kind === "payout" ? "Pencairan dicatat" : "Penyesuaian dicatat");
-      setForm({ kind: form.kind, amount: "", note: "" });
-      load();
+      toast.success("Poin diperbarui");
+      setAmount("");
+      setNote("");
+      setRequestId(newId());
+      setKind("adjustment");
+      await load();
       onChanged();
-    } catch (err) {
-      toast.error(errText(err, "Gagal menyimpan catatan"));
+    } catch (e) {
+      toast.error(errorText(e));
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
-
-  const deleteEntry = async (entry) => {
-    if (!window.confirm("Hapus catatan ini? Saldo akan dihitung ulang.")) return;
-    try {
-      await api.delete(`/admin/members/${memberPk}/ledger/${entry.id}`);
-      toast.success("Catatan dihapus");
-      load();
-      onChanged();
-    } catch (err) {
-      toast.error(errText(err, "Gagal menghapus catatan"));
-    }
-  };
-
-  if (!detail) return <p className="py-6 text-center text-sm text-muted-foreground">Memuat…</p>;
   return (
-    <BalancePanel
-      detail={detail}
-      form={form}
-      setForm={setForm}
-      onSubmit={submit}
-      onDeleteEntry={deleteEntry}
-      saving={saving}
-    />
+    <div className="space-y-4 text-sm">
+      <div className="rounded-xl p-4 bg-accent">
+        <p className="text-lg font-semibold">{pointsText(stats.balance)} tersedia</p>
+        <p>
+          {pointsText(stats.held)} ditahan · {pointsText(stats.spent)} sudah ditukar
+        </p>
+      </div>
+      {stats.legacy_rupiah !== 0 && (
+        <p className="rounded-xl p-3 bg-gold-soft text-gold-ink">
+          Saldo lama yang belum dikonversi <strong>{formatRupiah(stats.legacy_rupiah)}</strong>. Cocokkan
+          dengan catatan pembayaran sebelum mengonversi.
+        </p>
+      )}
+      <form onSubmit={submit} className="space-y-3">
+        <label className="block">
+          Jenis perubahan
+          <select
+            className="mt-1 block w-full border rounded-lg h-11 bg-background px-3"
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setAmount("");
+              setNote("");
+            }}
+          >
+            <option value="adjustment">Koreksi poin</option>
+            {stats.legacy_rupiah > 0 && <option value="conversion">Konversi seluruh saldo lama</option>}
+          </select>
+        </label>
+        <label className="block">
+          {converting
+            ? "Poin pengganti seluruh saldo (sekali saja)"
+            : "Jumlah poin (gunakan minus untuk mengurangi)"}
+          <Input
+            className="mt-1"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            type="number"
+            min={converting ? 1 : -stats.balance}
+            required
+          />
+        </label>
+        <label className="block">
+          Alasan yang terlihat oleh member
+          <Input
+            maxLength={250}
+            className="mt-1"
+            required
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
+        <Button disabled={busy || !Number(amount) || !note.trim()}>
+          {converting ? "Konversi saldo" : "Simpan koreksi"}
+        </Button>
+      </form>
+      {!!detail.legacy_ledger?.length && (
+        <details>
+          <summary className="text-brand-ink font-semibold cursor-pointer">
+            Arsip pencairan dan koreksi rupiah
+          </summary>
+          {detail.legacy_ledger.map((e, i) => (
+            <div className="py-2 border-t break-words" key={i}>
+              {e.created_at ? dateText(e.created_at) : ""} · {e.kind === "payout" ? "Pencairan" : "Koreksi"}{" "}
+              · {formatRupiah(e.amount)}
+              <br />
+              {e.note}
+            </div>
+          ))}
+        </details>
+      )}
+      <h3 className="font-bold">Catatan poin</h3>
+      {detail.ledger.map((e) => (
+        <p className="text-sm break-words border-t pt-2" key={e.request_id}>
+          {dateText(e.created_at)} · {e.actor}
+          <br />
+          {e.kind === "conversion" ? "Konversi " + formatRupiah(e.previous_rupiah) + " · " : ""}
+          <strong>{pointsText(e.amount)}</strong> · {e.note}
+        </p>
+      ))}
+      {detail.orders.map((o, i) => (
+        <div key={i} className="text-sm border-t pt-2">
+          {dateText(o.date)} · {o.channel === "offline" ? "Toko" : "Online"} · {o.status}
+          <br />
+          {formatRupiah(o.total)} · +{pointsText(o.points)}
+        </div>
+      ))}
+    </div>
   );
 }
 
 // ===== Tab Member =====
 export default function MembersManager() {
   const [members, setMembers] = useState([]);
+  const [query, setQuery] = useState("");
+  const seq = useRef(0);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [balanceOf, setBalanceOf] = useState(null);
 
   const load = useCallback(() => {
+    const call = ++seq.current;
     api
-      .get("/admin/members")
-      .then((r) => setMembers(r.data || []))
+      .get("/admin/members", { params: { q: query.trim() } })
+      .then((r) => {
+        if (call === seq.current) setMembers(r.data || []);
+      })
       .catch(() => toast.error("Gagal memuat member"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [query]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const timer = setTimeout(load, query ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [load, query]);
 
   const toggle = async (m) => {
     const next = m.active === false;
@@ -643,37 +546,58 @@ export default function MembersManager() {
     <>
       <MembersView
         members={members}
+        query={query}
+        setQuery={setQuery}
         loading={loading}
-        onAdd={() => { setEditing(null); setFormOpen(true); }}
-        onEdit={(m) => { setEditing(m); setFormOpen(true); }}
+        onAdd={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
+        onEdit={(m) => {
+          setEditing(m);
+          setFormOpen(true);
+        }}
         onBalance={(m) => setBalanceOf(m)}
         onToggle={toggle}
         onDelete={remove}
       />
 
-      <Dialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(o) => {
+          setFormOpen(o);
+          if (!o) setEditing(null);
+        }}
+      >
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Member" : "Tambah Member"}</DialogTitle>
             <DialogDescription>
-              Kode afiliasi otomatis menjadi kupon diskon untuk pembeli.
+              Cukup isi username, nama, dan password. Isi diskon hanya jika ingin menyediakan kupon.
             </DialogDescription>
           </DialogHeader>
           <MemberForm
             key={editing ? editing.id : "baru"}
             initial={editing}
-            onDone={() => { setFormOpen(false); setEditing(null); load(); }}
+            onDone={() => {
+              setFormOpen(false);
+              setEditing(null);
+              load();
+            }}
           />
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!balanceOf} onOpenChange={(o) => { if (!o) setBalanceOf(null); }}>
+      <Dialog
+        open={!!balanceOf}
+        onOpenChange={(o) => {
+          if (!o) setBalanceOf(null);
+        }}
+      >
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Saldo {balanceOf ? balanceOf.name : ""}</DialogTitle>
-            <DialogDescription>
-              Saldo = komisi pesanan selesai + penyesuaian - pencairan.
-            </DialogDescription>
+            <DialogDescription>Riwayat belanja, koreksi poin, dan konversi saldo lama.</DialogDescription>
           </DialogHeader>
           {balanceOf ? (
             <BalanceDialogBody key={balanceOf.id} memberPk={balanceOf.id} onChanged={load} />

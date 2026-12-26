@@ -20,6 +20,12 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 
+from pymongo.errors import DuplicateKeyError
+if __package__:
+    from . import loyalty as lp
+else:
+    import loyalty as lp
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -27,7 +33,11 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-JWT_SECRET = os.environ.get('JWT_SECRET', 'secret')
+points = lp.Points(db)
+JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(48)
+if JWT_SECRET == "secret":
+    JWT_SECRET = secrets.token_urlsafe(48)
+    logging.warning("JWT_SECRET bawaan diganti dengan kunci sementara. Tetapkan kunci unik pada server.")
 JWT_ALGO = "HS256"
 APP_NAME = os.environ.get('APP_NAME', 'lawanglimo')
 SITE_URL = os.environ.get('SITE_URL', 'https://lawanglimo.shop').rstrip('/')
@@ -199,18 +209,18 @@ class AdminReviewUpdate(BaseModel):
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
+
 def verify_password(pw: str, hashed: str) -> bool:
     try:
-        return bcrypt.checkpw(pw.encode('utf-8'), hashed.encode('utf-8'))
+        return bcrypt.checkpw(pw.encode("utf-8"), hashed.encode("utf-8"))
     except Exception:
         return False
 
+
 def create_token(username: str) -> str:
-    payload = {
-        "sub": username,
-        "exp": datetime.now(timezone.utc) + timedelta(days=7)
-    }
+    payload = {"sub": username, "exp": datetime.now(timezone.utc) + timedelta(days=7)}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
 
 async def get_current_admin(authorization: Optional[str] = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -221,43 +231,53 @@ async def get_current_admin(authorization: Optional[str] = Header(None)):
         username = payload.get("sub")
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Token tidak valid")
-    if payload.get("role") == "member":
-        # Token member tidak boleh dipakai untuk fitur admin
+    if payload.get("role", "admin") != "admin":
+        # Token member maupun kasir tidak memiliki hak akses admin.
         raise HTTPException(status_code=401, detail="Token tidak valid")
     admin = await db.admins.find_one({"username": username}, {"_id": 0})
     if not admin:
         raise HTTPException(status_code=401, detail="Admin tidak ditemukan")
     return admin
 
+
 def clean_doc(doc):
     if doc and "_id" in doc:
         del doc["_id"]
     return doc
 
+
 # ============ Startup ============
 @app.on_event("startup")
 async def startup():
+    await points.init()
     # Seed admin
     admin = await db.admins.find_one({})
     if not admin:
-        await db.admins.insert_one({
-            "id": str(uuid.uuid4()),
-            "username": "admin",
-            "password_hash": hash_password("admin123"),
-            "created_at": datetime.now(timezone.utc).isoformat()
-        })
-        logger.info("Seeded default admin: admin / admin123")
+        initial = os.environ.get("INITIAL_ADMIN_PASSWORD", "")
+        if len(initial) < 8:
+            raise RuntimeError("Database baru membutuhkan INITIAL_ADMIN_PASSWORD (minimal 8 karakter).")
+        await db.admins.insert_one(
+            {
+                "id": str(uuid.uuid4()),
+                "username": "admin",
+                "password_hash": hash_password(initial),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        logger.info("Akun admin pertama dibuat.")
     # Seed settings (slides) with design defaults
     settings = await db.settings.find_one({"key": "carousel"})
     if not settings:
-        await db.settings.insert_one({
-            "key": "carousel",
-            "images": [
-                "https://images.pexels.com/photos/7996793/pexels-photo-7996793.jpeg",
-                "https://images.unsplash.com/photo-1604719312566-8912e9227c6a",
-                "https://images.pexels.com/photos/27088193/pexels-photo-27088193.jpeg"
-            ]
-        })
+        await db.settings.insert_one(
+            {
+                "key": "carousel",
+                "images": [
+                    "https://images.pexels.com/photos/7996793/pexels-photo-7996793.jpeg",
+                    "https://images.unsplash.com/photo-1604719312566-8912e9227c6a",
+                    "https://images.pexels.com/photos/27088193/pexels-photo-27088193.jpeg",
+                ],
+            }
+        )
     # Index kode pesanan (harus unik)
     try:
         await db.orders.create_index("code", unique=True)
@@ -273,33 +293,65 @@ async def startup():
     except Exception as e:
         logger.warning(f"R2 storage init failed (will retry on request): {e}")
 
+
 # ============ Auth Routes ============
 @api_router.post("/auth/login")
-async def login(req: LoginRequest):
+async def login(req: LoginRequest, request: Request):
+    check_rate_limit("staff-login", client_ip(request), 20, 600)
     admin = await db.admins.find_one({"username": req.username})
-    if not admin or not verify_password(req.password, admin["password_hash"]):
-        raise HTTPException(status_code=401, detail="Username atau password salah")
-    token = create_token(req.username)
-    return {"token": token, "username": req.username}
+    if admin and verify_password(req.password, admin["password_hash"]):
+        return {"token": create_token(req.username), "username": req.username, "role": "admin"}
+    account = await db.settings.find_one({"_id": "cashier", "username": req.username, "active": True})
+    if not account or not verify_password(req.password, account["password_hash"]):
+        raise HTTPException(401, "Username atau password salah")
+    token = jwt.encode(
+        {
+            "sub": req.username,
+            "role": "cashier",
+            "version": account["version"],
+            "exp": datetime.now(timezone.utc) + timedelta(hours=12),
+        },
+        JWT_SECRET,
+        algorithm=JWT_ALGO,
+    )
+    return {"token": token, "username": req.username, "role": "cashier"}
+
+
+async def get_staff(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Silakan masuk lagi.")
+    try:
+        claims = jwt.decode(authorization.split(" ", 1)[1], JWT_SECRET, algorithms=[JWT_ALGO])
+    except jwt.PyJWTError:
+        raise HTTPException(401, "Silakan masuk lagi.")
+    if claims.get("role") == "cashier":
+        record = await db.settings.find_one(
+            {"_id": "cashier", "active": True, "username": claims["sub"], "version": claims.get("version")}
+        )
+        if not record:
+            raise HTTPException(401, "Akses kasir berubah. Silakan masuk lagi.")
+        return {"username": record["username"], "role": "cashier"}
+    return await get_current_admin(authorization)
+
 
 @api_router.get("/auth/me")
-async def me(admin = Depends(get_current_admin)):
+async def me(admin=Depends(get_staff)):
     return {
         "username": admin["username"],
         "recovery_key_set": bool(admin.get("recovery_key_hash")),
+        "role": admin.get("role", "admin"),
     }
 
+
 @api_router.post("/auth/generate-recovery")
-async def generate_recovery(admin = Depends(get_current_admin)):
+async def generate_recovery(admin=Depends(get_current_admin)):
     # Generate a 16-char alphanumeric key, grouped XXXX-XXXX-XXXX-XXXX
     raw = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(16))
-    formatted = "-".join([raw[i:i+4] for i in range(0, 16, 4)])
+    formatted = "-".join([raw[i : i + 4] for i in range(0, 16, 4)])
     key_hash = hash_password(formatted)
-    await db.admins.update_one(
-        {"username": admin["username"]},
-        {"$set": {"recovery_key_hash": key_hash}}
-    )
+    await db.admins.update_one({"username": admin["username"]}, {"$set": {"recovery_key_hash": key_hash}})
     return {"recovery_key": formatted}
+
 
 @api_router.post("/auth/reset-with-recovery")
 async def reset_with_recovery(req: RecoveryResetRequest):
@@ -324,6 +376,7 @@ async def reset_with_recovery(req: RecoveryResetRequest):
             return {"token": token, "username": adm["username"]}
     raise HTTPException(status_code=401, detail="Kode pemulihan tidak valid")
 
+
 @api_router.post("/auth/change-credentials")
 async def change_credentials(req: ChangeCredentialsRequest, admin = Depends(get_current_admin)):
     full = await db.admins.find_one({"username": admin["username"]})
@@ -333,7 +386,7 @@ async def change_credentials(req: ChangeCredentialsRequest, admin = Depends(get_
     if req.new_username and req.new_username.strip():
         # Ensure unique
         exists = await db.admins.find_one({"username": req.new_username, "id": {"$ne": full["id"]}})
-        if exists:
+        if exists or await db.settings.find_one({"_id":"cashier", "username":req.new_username.strip()}):
             raise HTTPException(status_code=400, detail="Username sudah dipakai")
         update["username"] = req.new_username.strip()
     if req.new_password and req.new_password.strip():
@@ -730,23 +783,30 @@ ORDER_STATUSES = ["Diterima", "Diproses", "Dikemas", "Dikirim", "Siap diambil", 
 ORDER_METHODS = ("pickup", "delivery")
 ORDER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+
 class OrderIn(BaseModel):
     customer_name: str
     items_summary: str
-    total: float = 0
+    total: int = Field(default=0, ge=0, le=10000000000)
+    member_username: str = Field(default="", max_length=30)
+    receipt: str = Field(default="", max_length=60)
+    request_id: uuid.UUID = Field(default_factory=uuid.uuid4)
     delivery_method: str = "pickup"
     status: str = "Diterima"
     note: str = ""
     coupon_code: str = ""
 
+
 class OrderUpdate(BaseModel):
     customer_name: Optional[str] = None
     items_summary: Optional[str] = None
-    total: Optional[float] = None
+    total: Optional[int] = Field(default=None, ge=0, le=10000000000)
+    member_username: Optional[str] = Field(default=None, max_length=30)
     delivery_method: Optional[str] = None
     status: Optional[str] = None
     note: Optional[str] = None
     coupon_code: Optional[str] = None
+
 
 def generate_order_code() -> str:
     return "LL-" + "".join(secrets.choice(ORDER_CODE_ALPHABET) for _ in range(8))
@@ -792,7 +852,7 @@ async def track_order(code: str, request: Request):
     check_track_limit(client_ip(request))
     code = code.strip().upper()[:40]
     order = await db.orders.find_one({"code": code}, {"_id": 0})
-    if not order:
+    if not order or order.get("channel") == "offline":
         raise HTTPException(status_code=404, detail="Kode pesanan tidak ditemukan")
     name_parts = (order.get("customer_name") or "").strip().split(" ")
     reviewed_product_ids = []
@@ -810,21 +870,51 @@ async def track_order(code: str, request: Request):
         "status": order.get("status"),
         "note": order.get("note", ""),
         "reviewed_product_ids": reviewed_product_ids,
-        "history": [
-            {"status": h.get("status"), "at": h.get("at")}
-            for h in (order.get("history") or [])
-        ],
+        "history": [{"status": h.get("status"), "at": h.get("at")} for h in (order.get("history") or [])],
         "created_at": order.get("created_at"),
         "updated_at": order.get("updated_at"),
     }
 
+
 # --- Admin: kelola pesanan ---
 @api_router.get("/admin/orders")
-async def admin_list_orders(admin = Depends(get_current_admin)):
-    return await db.orders.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+async def admin_list_orders(q: str = "", admin=Depends(get_current_admin)):
+    query = {}
+    if q.strip():
+        term = re.compile(re.escape(q.strip()[:80]), re.I)
+        query = {
+            "$or": [{field: term} for field in ("code", "purchase_ref", "member_username", "customer_name")]
+        }
+    return await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+
 
 @api_router.post("/admin/orders")
-async def admin_create_order(payload: OrderIn, admin = Depends(get_current_admin)):
+async def admin_create_order(payload: OrderIn, admin=Depends(get_current_admin)):
+    async with points.serial():
+        return await record_order(payload, admin, "online")
+
+
+async def record_order(payload, actor, channel):
+    receipt = lp.normalize_ref(payload.receipt)
+    request_id = str(payload.request_id)
+    prior = await db.orders.find_one({"request_id": request_id}, {"_id": 0})
+    username = payload.member_username.strip().lower()
+    if prior:
+        if (
+            prior["total"] != payload.total
+            or prior.get("member_username") != username
+            or prior["channel"] != channel
+            or (receipt and prior.get("purchase_ref") != receipt)
+        ):
+            raise HTTPException(409, "Percobaan sebelumnya berhasil. Periksa pesanan yang sudah tercatat.")
+        return prior
+    if receipt and (
+        await db.orders.find_one({"purchase_ref": receipt}) or await db.orders.find_one({"code": receipt})
+    ):
+        raise HTTPException(409, "Nomor nota sudah dicatat. Cari di Pesanan agar poin tidak ganda.")
+    if receipt.startswith("LL-") or (channel == "offline" and receipt.startswith("WA-")):
+        raise HTTPException(409, "Pesanan online harus diselesaikan lewat tab Pesanan.")
+    m = await points.buyer(username) if username else None
     name = payload.customer_name.strip()
     items = payload.items_summary.strip()
     if not name:
@@ -853,13 +943,32 @@ async def admin_create_order(payload: OrderIn, admin = Depends(get_current_admin
         "created_at": now,
         "updated_at": now,
     }
-    doc.update(await commission_fields(coupon_code, status, doc["total"]))
-    await db.orders.insert_one(doc)
+    doc.update(
+        {
+            "channel": channel,
+            "member_username": username,
+            "member_pk": m["id"] if m else "",
+            "points_step": await points.rate(),
+            "actor": actor["username"],
+            "request_id": request_id,
+            "purchase_ref": receipt or code,
+        }
+    )
+    try:
+        await db.orders.insert_one(doc)
+    except DuplicateKeyError:
+        raise HTTPException(409, "Transaksi sudah dicatat. Periksa daftar pesanan.")
     doc.pop("_id", None)
     return doc
 
+
 @api_router.put("/admin/orders/{order_id}")
-async def admin_update_order(order_id: str, payload: OrderUpdate, admin = Depends(get_current_admin)):
+async def admin_update_order(order_id: str, payload: OrderUpdate, admin=Depends(get_current_admin)):
+    async with points.serial():
+        return await edit_order(order_id, payload, admin)
+
+
+async def edit_order(order_id, payload, actor):
     order = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
@@ -889,58 +998,84 @@ async def admin_update_order(order_id: str, payload: OrderUpdate, admin = Depend
         if new_status != order.get("status"):
             update["status"] = new_status
             update["history"] = (order.get("history") or []) + [{"status": new_status, "at": now}]
-    # Komisi afiliasi: dicatat saat pesanan Selesai, dan dihapus kalau status bukan Selesai
-    final_status = update.get("status", order.get("status"))
-    final_total = update.get("total", order.get("total", 0))
-    final_coupon = update.get("coupon_code", order.get("coupon_code", ""))
-    if final_status != "Selesai":
-        update["commission"] = 0.0
-        update["commission_member_id"] = ""
-    else:
-        became_done = order.get("status") != "Selesai"
-        basis_changed = (
-            final_total != order.get("total", 0)
-            or final_coupon != order.get("coupon_code", "")
+    update["updated_by"] = actor["username"]
+    username = (
+        order.get("member_username", "")
+        if payload.member_username is None
+        else payload.member_username.strip().lower()
+    )
+    member = None
+    if username != order.get("member_username", ""):
+        member = await points.buyer(username) if username else None
+        update["member_pk"] = member["id"] if member else ""
+        update["member_username"] = username
+        update["points_step"] = order.get("points_step") or await points.rate()
+        update["channel"] = order.get("channel", "online")
+    if order.get("channel") == "offline" and username != order.get("member_username", "") and member:
+        update["customer_name"] = member["name"]
+    if username and update.get("status") == "Selesai":
+        await points.buyer(username)
+    if order.get("channel") == "offline" and (
+        not username or update.get("status", order["status"]) not in ("Selesai", "Dibatalkan")
+    ):
+        raise HTTPException(
+            400, "Transaksi kasir harus memiliki member dan berstatus Selesai atau Dibatalkan."
         )
-        if became_done or basis_changed or not order.get("commission_member_id"):
-            update.update(await commission_fields(final_coupon, final_status, final_total))
+    if order.get("channel") == "offline" and update.get("total", order["total"]) <= 0:
+        raise HTTPException(400, "Jumlah belanja kasir harus positif.")
+    await points.edit_check(order, {**order, **update})
+    if order.get("member_pk") or update.get("member_pk"):
+        update["points_history"] = True
     await db.orders.update_one({"id": order_id}, {"$set": update})
     return await db.orders.find_one({"id": order_id}, {"_id": 0})
 
+
 @api_router.delete("/admin/orders/{order_id}")
-async def admin_delete_order(order_id: str, admin = Depends(get_current_admin)):
-    res = await db.orders.delete_one({"id": order_id})
-    if res.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
-    return {"ok": True}
+async def admin_delete_order(order_id: str, admin=Depends(get_current_admin)):
+    async with points.serial():
+        order = await db.orders.find_one({"id": order_id})
+        if not order:
+            raise HTTPException(404, "Pesanan tidak ditemukan")
+        if (
+            order.get("commission_member_id")
+            or order.get("member_pk")
+            or order.get("points_history")
+            or order.get("channel") == "offline"
+        ):
+            raise HTTPException(
+                409, "Riwayat member dilindungi. Gunakan status Dibatalkan untuk transaksi poin."
+            )
+        await db.orders.delete_one({"id": order_id})
+        return {"ok": True}
+
 
 # ============ Members (afiliasi) ============
 MEMBER_ID_RE = re.compile(r"^[a-z0-9._-]{3,30}$")
 REFERRAL_RE = re.compile(r"^[A-Z0-9]{3,20}$")
-COMMISSION_TYPES = ("percent", "fixed")
+
 # Hash tiruan agar waktu login sama, baik ID-nya ada maupun tidak
 DUMMY_HASH = hash_password("tidak-dipakai")
+
 
 class MemberLoginRequest(BaseModel):
     member_id: str
     password: str
 
+
 class MemberPasswordChange(BaseModel):
     current_password: str
     new_password: str
+
 
 class MemberIn(BaseModel):
     member_id: str
     name: str
     password: str
-    referral_code: str
-    discount_percent: float
+    referral_code: str = ""
+    discount_percent: float = 0
     max_discount: float = 0
     min_purchase: float = 0
-    commission_type: str = "percent"
-    commission_value: float = 5
-    commission_cap: float = 0
-    min_payout: float = 50000
+
 
 class MemberUpdate(BaseModel):
     name: Optional[str] = None
@@ -948,25 +1083,19 @@ class MemberUpdate(BaseModel):
     discount_percent: Optional[float] = None
     max_discount: Optional[float] = None
     min_purchase: Optional[float] = None
-    commission_type: Optional[str] = None
-    commission_value: Optional[float] = None
-    commission_cap: Optional[float] = None
-    min_payout: Optional[float] = None
     new_password: Optional[str] = None
 
-class LedgerIn(BaseModel):
-    kind: str
-    amount: float
-    note: str = ""
 
 def create_member_token(member: dict) -> str:
     payload = {
         "sub": member["id"],
         "role": "member",
         "iat": int(time.time()),
+        "member_version": member.get("token_valid_after", 0),
         "exp": datetime.now(timezone.utc) + timedelta(days=7),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
 
 async def get_current_member(authorization: Optional[str] = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -984,102 +1113,36 @@ async def get_current_member(authorization: Optional[str] = Header(None)):
     if not member.get("active", True):
         raise HTTPException(status_code=403, detail="Akun member ini dinonaktifkan. Hubungi admin.")
     # Token yang diterbitkan sebelum password diganti atau di-reset tidak berlaku lagi
-    if int(payload.get("iat", 0)) < int(member.get("token_valid_after", 0)):
+    if payload.get("member_version", member.get("token_valid_after", 0)) != member.get(
+        "token_valid_after", 0
+    ) or int(payload.get("iat", 0)) < int(member.get("token_valid_after", 0)):
         raise HTTPException(status_code=401, detail="Sesi berakhir, silakan login lagi")
     return member
 
+
 def member_public(m: dict) -> dict:
-    return {k: v for k, v in m.items() if k not in ("password_hash", "token_valid_after")}
-
-def compute_commission(member: dict, total) -> float:
-    total = float(total or 0)
-    if total <= 0:
-        return 0.0
-    value = float(member.get("commission_value") or 0)
-    if member.get("commission_type", "percent") == "percent":
-        amount = total * value / 100.0
-    else:
-        amount = value
-    cap = float(member.get("commission_cap") or 0)
-    if cap > 0:
-        amount = min(amount, cap)
-    return float(int(amount))  # dibulatkan ke bawah, rupiah utuh
-
-async def commission_fields(coupon_code: str, status: str, total) -> dict:
-    none = {"commission": 0.0, "commission_member_id": ""}
-    if status != "Selesai" or not coupon_code:
-        return none
-    member = await db.members.find_one({"referral_code": coupon_code}, {"_id": 0})
-    if not member:
-        return none
     return {
-        "commission": compute_commission(member, total),
-        "commission_member_id": member["id"],
+        k: v
+        for k, v in m.items()
+        if k
+        not in (
+            "_id",
+            "password_hash",
+            "token_valid_after",
+            "commission_type",
+            "commission_value",
+            "commission_cap",
+            "min_payout",
+        )
     }
 
-def check_commission_fields(ctype, value, cap, min_payout):
-    if ctype not in COMMISSION_TYPES:
-        raise HTTPException(status_code=400, detail="Jenis komisi harus persen atau nominal tetap")
-    if ctype == "percent" and not (0 < value <= 100):
-        raise HTTPException(status_code=400, detail="Komisi persen harus lebih dari 0 dan paling besar 100")
-    if ctype == "fixed" and value <= 0:
-        raise HTTPException(status_code=400, detail="Komisi nominal harus lebih dari 0")
-    if cap < 0:
-        raise HTTPException(status_code=400, detail="Batas maksimal komisi tidak boleh negatif")
-    if min_payout < 0:
-        raise HTTPException(status_code=400, detail="Minimal pencairan tidak boleh negatif")
 
 def check_new_password(pw: str):
+    if len(pw.encode()) > 72:
+        raise HTTPException(400, "Password maksimal 72 byte.")
     if len(pw) < 8:
         raise HTTPException(status_code=400, detail="Password minimal 8 karakter")
 
-async def member_overview(member: dict) -> dict:
-    mid = member["id"]
-    orders = await db.orders.find({"coupon_code": member["referral_code"]}, {"_id": 0}).sort("created_at", -1).to_list(1000)
-    ledger = await db.member_ledger.find({"member_id": mid}, {"_id": 0}).sort("created_at", -1).to_list(1000)
-    earned = 0.0
-    pending = 0.0
-    counts = {"in_progress": 0, "completed": 0, "cancelled": 0}
-    rows = []
-    for o in orders:
-        status = o.get("status")
-        if status == "Selesai":
-            counts["completed"] += 1
-            c = float(o.get("commission", 0)) if o.get("commission_member_id") == mid else 0.0
-            earned += c
-            rows.append({"date": o.get("created_at"), "status": status, "commission": c, "is_estimate": False})
-        elif status == "Dibatalkan":
-            counts["cancelled"] += 1
-            rows.append({"date": o.get("created_at"), "status": status, "commission": 0.0, "is_estimate": False})
-        else:
-            counts["in_progress"] += 1
-            c = compute_commission(member, o.get("total", 0))
-            pending += c
-            rows.append({"date": o.get("created_at"), "status": status, "commission": c, "is_estimate": True})
-    paid = sum(e["amount"] for e in ledger if e["kind"] == "payout")
-    adjustments = sum(e["amount"] for e in ledger if e["kind"] == "adjustment")
-    balance = earned + adjustments - paid
-    min_payout = float(member.get("min_payout") or 0)
-    return {
-        "stats": {
-            "orders_in_progress": counts["in_progress"],
-            "orders_completed": counts["completed"],
-            "orders_cancelled": counts["cancelled"],
-            "commission_pending": pending,
-            "commission_earned": earned,
-            "adjustments": adjustments,
-            "paid": paid,
-            "balance": balance,
-            "min_payout": min_payout,
-            "can_withdraw": balance > 0 and balance >= min_payout,
-        },
-        # Kode pesanan sengaja tidak dikirim ke member, karena kode itu membuka halaman cek pesanan pembeli
-        "orders": rows[:200],
-        "ledger": [
-            {"kind": e["kind"], "amount": e["amount"], "note": e.get("note", ""), "created_at": e.get("created_at")}
-            for e in ledger[:200]
-        ],
-    }
 
 async def member_coupon_info(member: dict) -> dict:
     c = await db.coupons.find_one({"member_id": member["id"]}, {"_id": 0}) or {}
@@ -1090,12 +1153,6 @@ async def member_coupon_info(member: dict) -> dict:
         "active": c.get("active", True),
     }
 
-def commission_rule(member: dict) -> dict:
-    return {
-        "type": member.get("commission_type", "percent"),
-        "value": member.get("commission_value", 0),
-        "cap": member.get("commission_cap", 0),
-    }
 
 # --- Member: login, data saya, ganti password ---
 @api_router.post("/member/login")
@@ -1111,9 +1168,10 @@ async def member_login(req: MemberLoginRequest, request: Request):
         raise HTTPException(status_code=403, detail="Akun member ini dinonaktifkan. Hubungi admin.")
     return {"token": create_member_token(member), "name": member.get("name", "")}
 
+
 @api_router.get("/member/me")
-async def member_me(member = Depends(get_current_member)):
-    overview = await member_overview(member)
+async def member_me(member=Depends(get_current_member)):
+    overview = await points.overview(member["id"])
     return {
         "member": {
             "member_id": member["member_id"],
@@ -1121,12 +1179,15 @@ async def member_me(member = Depends(get_current_member)):
             "referral_code": member["referral_code"],
         },
         "coupon": await member_coupon_info(member),
-        "commission_rule": commission_rule(member),
+        "rewards": await points.catalog(),
         **overview,
     }
 
+
 @api_router.post("/member/change-password")
-async def member_change_password(req: MemberPasswordChange, request: Request, member = Depends(get_current_member)):
+async def member_change_password(
+    req: MemberPasswordChange, request: Request, member=Depends(get_current_member)
+):
     check_rate_limit("member-pw", client_ip(request), 10, 600)
     if not verify_password(req.current_password, member["password_hash"]):
         raise HTTPException(status_code=400, detail="Password saat ini salah")
@@ -1138,49 +1199,68 @@ async def member_change_password(req: MemberPasswordChange, request: Request, me
     fresh = await db.members.find_one({"id": member["id"]}, {"_id": 0})
     return {"token": create_member_token(fresh)}
 
+
 # --- Admin: kelola member ---
 async def admin_member_row(member: dict) -> dict:
-    overview = await member_overview(member)
+    overview = await points.overview(member["id"], admin=True)
     return {
         **member_public(member),
         "coupon": await member_coupon_info(member),
         "stats": overview["stats"],
     }
 
+
 @api_router.get("/admin/members")
-async def admin_list_members(admin = Depends(get_current_admin)):
-    members = await db.members.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return [await admin_member_row(m) for m in members]
+async def admin_list_members(q: str = "", admin=Depends(get_current_admin)):
+    query = {}
+    if q.strip():
+        term = re.compile(re.escape(q.strip()[:60]), re.I)
+        query = {"$or": [{"member_id": term}, {"name": term}]}
+    members = await db.members.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    output = []
+    for start in range(0, len(members), 10):
+        output.extend(await asyncio.gather(*(admin_member_row(m) for m in members[start : start + 10])))
+    return output
+
 
 @api_router.get("/admin/members/{member_pk}")
-async def admin_member_detail(member_pk: str, admin = Depends(get_current_admin)):
+async def admin_member_detail(member_pk: str, admin=Depends(get_current_admin)):
     member = await db.members.find_one({"id": member_pk}, {"_id": 0})
     if not member:
         raise HTTPException(status_code=404, detail="Member tidak ditemukan")
-    overview = await member_overview(member)
-    ledger = await db.member_ledger.find({"member_id": member_pk}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    overview = await points.overview(member_pk, admin=True)
+    previous = (
+        await db.member_ledger.find(
+            {"member_id": member_pk}, {"_id": 0, "kind": 1, "note": 1, "amount": 1, "created_at": 1}
+        )
+        .sort("created_at", -1)
+        .to_list(200)
+    )
     return {
+        "legacy_ledger": previous,
         **member_public(member),
         "coupon": await member_coupon_info(member),
-        "stats": overview["stats"],
-        "orders": overview["orders"],
-        "ledger": ledger,
+        **overview,
     }
 
+
 @api_router.post("/admin/members")
-async def admin_create_member(payload: MemberIn, admin = Depends(get_current_admin)):
+async def admin_create_member(payload: MemberIn, admin=Depends(get_current_admin)):
     login_id = payload.member_id.strip().lower()
     if not MEMBER_ID_RE.match(login_id):
-        raise HTTPException(status_code=400, detail="ID member 3-30 karakter: huruf kecil, angka, titik, garis bawah, atau strip")
+        raise HTTPException(
+            status_code=400,
+            detail="ID member 3-30 karakter: huruf kecil, angka, titik, garis bawah, atau strip",
+        )
     name = payload.name.strip()
     if not name or len(name) > 60:
         raise HTTPException(status_code=400, detail="Nama member wajib diisi (maksimal 60 karakter)")
     check_new_password(payload.password)
-    code = payload.referral_code.strip().upper()
+    code = payload.referral_code.strip().upper() or "M" + secrets.token_hex(5).upper()
     if not REFERRAL_RE.match(code):
         raise HTTPException(status_code=400, detail="Kode afiliasi 3-20 karakter, huruf besar atau angka")
-    check_coupon_fields(payload.discount_percent, payload.max_discount, payload.min_purchase, 0, "")
-    check_commission_fields(payload.commission_type, payload.commission_value, payload.commission_cap, payload.min_payout)
+    if payload.discount_percent:
+        check_coupon_fields(payload.discount_percent, payload.max_discount, payload.min_purchase, 0, "")
     if await db.members.find_one({"member_id": login_id}):
         raise HTTPException(status_code=400, detail="ID member sudah dipakai")
     if await db.coupons.find_one({"code": code}) or await db.members.find_one({"referral_code": code}):
@@ -1192,10 +1272,6 @@ async def admin_create_member(payload: MemberIn, admin = Depends(get_current_adm
         "name": name,
         "password_hash": hash_password(payload.password),
         "referral_code": code,
-        "commission_type": payload.commission_type,
-        "commission_value": float(payload.commission_value),
-        "commission_cap": float(payload.commission_cap),
-        "min_payout": float(payload.min_payout),
         "active": True,
         "token_valid_after": 0,
         "created_at": now,
@@ -1212,7 +1288,8 @@ async def admin_create_member(payload: MemberIn, admin = Depends(get_current_adm
         "member_id": member_doc["id"],
         "created_at": now,
     }
-    await db.coupons.insert_one(coupon_doc)
+    if payload.discount_percent:
+        await db.coupons.insert_one(coupon_doc)
     try:
         await db.members.insert_one(member_doc)
     except Exception:
@@ -1220,8 +1297,9 @@ async def admin_create_member(payload: MemberIn, admin = Depends(get_current_adm
         raise
     return await admin_member_row(member_doc)
 
+
 @api_router.put("/admin/members/{member_pk}")
-async def admin_update_member(member_pk: str, payload: MemberUpdate, admin = Depends(get_current_admin)):
+async def admin_update_member(member_pk: str, payload: MemberUpdate, admin=Depends(get_current_admin)):
     member = await db.members.find_one({"id": member_pk}, {"_id": 0})
     if not member:
         raise HTTPException(status_code=404, detail="Member tidak ditemukan")
@@ -1236,23 +1314,21 @@ async def admin_update_member(member_pk: str, payload: MemberUpdate, admin = Dep
         if not name or len(name) > 60:
             raise HTTPException(status_code=400, detail="Nama member wajib diisi (maksimal 60 karakter)")
         update["name"] = name
-    commission = {
-        "commission_type": pick(payload.commission_type, member.get("commission_type", "percent")),
-        "commission_value": float(pick(payload.commission_value, member.get("commission_value", 0))),
-        "commission_cap": float(pick(payload.commission_cap, member.get("commission_cap", 0))),
-        "min_payout": float(pick(payload.min_payout, member.get("min_payout", 0))),
-    }
-    check_commission_fields(
-        commission["commission_type"], commission["commission_value"],
-        commission["commission_cap"], commission["min_payout"],
-    )
-    update.update(commission)
     discount = {
         "discount_percent": float(pick(payload.discount_percent, coupon.get("discount_percent", 0))),
         "max_discount": float(pick(payload.max_discount, coupon.get("max_discount", 0))),
         "min_purchase": float(pick(payload.min_purchase, coupon.get("min_purchase", 0))),
     }
-    check_coupon_fields(discount["discount_percent"], discount["max_discount"], discount["min_purchase"], 0, "")
+    if coupon or discount["discount_percent"]:
+        check_coupon_fields(
+            discount["discount_percent"], discount["max_discount"], discount["min_purchase"], 0, ""
+        )
+    if (
+        not coupon
+        and discount["discount_percent"]
+        and await db.coupons.find_one({"code": member["referral_code"]})
+    ):
+        raise HTTPException(409, "Kode ini sudah dipakai kupon lain.")
     active = bool(pick(payload.active, member.get("active", True)))
     update["active"] = active
     if payload.new_password is not None:
@@ -1263,67 +1339,190 @@ async def admin_update_member(member_pk: str, payload: MemberUpdate, admin = Dep
         update["token_valid_after"] = time.time()
     await db.members.update_one({"id": member_pk}, {"$set": update})
     # Aturan diskon pembeli dan status aktif disinkronkan ke kupon milik member
-    await db.coupons.update_one({"member_id": member_pk}, {"$set": {**discount, "active": active}})
+    if coupon or discount["discount_percent"]:
+        coupon_active = active if payload.active is not None else (active and coupon.get("active", True))
+        await db.coupons.update_one(
+            {"member_id": member_pk},
+            {
+                "$set": {**discount, "active": coupon_active},
+                "$setOnInsert": {
+                    "code": member["referral_code"],
+                    "id": str(uuid.uuid4()),
+                    "created_at": lp.now(),
+                    "expires_at": "",
+                    "usage_limit": 0,
+                },
+            },
+            upsert=True,
+        )
     fresh = await db.members.find_one({"id": member_pk}, {"_id": 0})
     return await admin_member_row(fresh)
 
+
 @api_router.delete("/admin/members/{member_pk}")
-async def admin_delete_member(member_pk: str, admin = Depends(get_current_admin)):
+async def admin_delete_member(member_pk: str, admin=Depends(get_current_admin)):
+    async with points.serial():
+        return await remove_member(member_pk)
+
+
+async def remove_member(member_pk):
     member = await db.members.find_one({"id": member_pk}, {"_id": 0})
     if not member:
         raise HTTPException(status_code=404, detail="Member tidak ditemukan")
     has_orders = await db.orders.count_documents({"coupon_code": member["referral_code"]})
     has_ledger = await db.member_ledger.count_documents({"member_id": member_pk})
-    if has_orders or has_ledger:
-        raise HTTPException(status_code=400, detail="Member ini punya riwayat pesanan atau saldo. Nonaktifkan saja, jangan dihapus.")
+    if (
+        has_orders
+        or has_ledger
+        or await db.orders.find_one({"member_pk": member_pk})
+        or await db.point_entries.find_one({"member_pk": member_pk})
+        or await db.redemptions.find_one({"member_pk": member_pk})
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Member ini punya riwayat pesanan atau saldo. Nonaktifkan saja, jangan dihapus.",
+        )
     await db.members.delete_one({"id": member_pk})
     await db.coupons.delete_one({"member_id": member_pk})
     return {"ok": True}
 
-@api_router.post("/admin/members/{member_pk}/ledger")
-async def admin_add_ledger(member_pk: str, payload: LedgerIn, admin = Depends(get_current_admin)):
-    member = await db.members.find_one({"id": member_pk}, {"_id": 0})
-    if not member:
-        raise HTTPException(status_code=404, detail="Member tidak ditemukan")
-    if payload.kind not in ("payout", "adjustment"):
-        raise HTTPException(status_code=400, detail="Jenis catatan harus pencairan atau penyesuaian")
-    amount = float(payload.amount)
-    note = payload.note.strip()
-    overview = await member_overview(member)
-    balance = overview["stats"]["balance"]
-    if payload.kind == "payout":
-        if amount <= 0:
-            raise HTTPException(status_code=400, detail="Jumlah pencairan harus lebih dari 0")
-        if amount > balance:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Pencairan ({rupiah_text(amount)}) melebihi saldo ({rupiah_text(max(balance, 0))})",
-            )
-    else:
-        if amount == 0:
-            raise HTTPException(status_code=400, detail="Jumlah penyesuaian tidak boleh 0")
-        if not note:
-            raise HTTPException(status_code=400, detail="Catatan wajib diisi untuk penyesuaian")
-    entry = {
-        "id": str(uuid.uuid4()),
-        "member_id": member_pk,
-        "kind": payload.kind,
-        "amount": amount,
-        "note": note,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    await db.member_ledger.insert_one(entry)
-    entry.pop("_id", None)
-    return entry
 
-@api_router.delete("/admin/members/{member_pk}/ledger/{entry_id}")
-async def admin_delete_ledger(member_pk: str, entry_id: str, admin = Depends(get_current_admin)):
-    res = await db.member_ledger.delete_one({"id": entry_id, "member_id": member_pk})
-    if res.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Catatan tidak ditemukan")
+# The previous cash payout endpoints are deliberately retired.
+@api_router.get("/member/identity")
+async def member_identity(member=Depends(get_current_member)):
+    return {"member_id": member["member_id"], "step": await points.rate()}
+
+
+@api_router.get("/staff/member")
+async def preview_member(username: str, staff=Depends(get_staff)):
+    m = await points.buyer(username)
+    stats = (await points.overview(m["id"]))["stats"]
+    return {
+        "name": m["name"],
+        "username": m["member_id"],
+        "balance": stats["balance"],
+        "carry": stats["carry"],
+        "step": stats["step"],
+    }
+
+
+@api_router.post("/staff/sales")
+async def store_sale(body: lp.StoreSale, staff=Depends(get_staff)):
+    async with points.serial():
+        m = await points.buyer(body.member_username)
+        if body.step != await points.rate():
+            raise HTTPException(
+                409, "Aturan berubah. Periksa kembali username untuk memperbarui perhitungan."
+            )
+        sale = OrderIn(
+            request_id=body.request_id,
+            customer_name=m["name"],
+            items_summary="Belanja langsung di toko",
+            total=body.total,
+            status="Selesai",
+            member_username=m["member_id"],
+            receipt=body.receipt,
+        )
+        record = await record_order(sale, staff, "offline")
+        view = await points.overview(m["id"])
+        return {
+            "code": record["code"],
+            "balance": view["stats"]["balance"],
+            "status": record["status"],
+            "receipt": record["purchase_ref"],
+            "username": m["member_id"],
+            "total": record["total"],
+        }
+
+
+@api_router.post("/admin/members/{member_pk}/points")
+async def member_adjust(member_pk: str, body: lp.PointEntry, admin=Depends(get_current_admin)):
+    return await points.add_entry(member_pk, body, admin["username"])
+
+
+@api_router.get("/admin/points")
+async def points_panel(admin=Depends(get_current_admin)):
+    cashier = await db.settings.find_one({"_id": "cashier"}, {"_id": 0, "username": 1, "active": 1})
+    waiting = (
+        await db.redemptions.find({"status": {"$in": ["Menunggu", "Diproses"]}}, {"_id": 0})
+        .sort("created_at", 1)
+        .to_list(None)
+    )
+    closed = (
+        await db.redemptions.find({"status": {"$in": ["Selesai", "Ditolak"]}}, {"_id": 0})
+        .sort("updated_at", -1)
+        .to_list(100)
+    )
+    return {
+        "step": await points.rate(),
+        "cashier": cashier,
+        "rewards": await points.catalog(admin=True),
+        "redemptions": waiting + closed,
+    }
+
+
+@api_router.put("/admin/points/rate")
+async def set_rate(body: lp.Rate, admin=Depends(get_current_admin)):
+    async with points.serial():
+        await db.settings.update_one(
+            {"_id": "loyalty-rate"},
+            {"$set": {"step": body.step, "actor": admin["username"], "updated_at": lp.now()}},
+        )
+        return {"step": body.step}
+
+
+@api_router.put("/admin/points/cashier")
+async def set_cashier(body: lp.CounterAccount, admin=Depends(get_current_admin)):
+    username = body.username.strip().lower()
+    if not MEMBER_ID_RE.fullmatch(username) or await db.admins.find_one({"username": username}):
+        raise HTTPException(400, "Pilih username kasir yang berbeda dari admin.")
+    info = await db.settings.find_one({"_id": "cashier"})
+    if not info or info["username"] != username or body.password:
+        check_new_password(body.password)
+        if len(body.password.encode()) > 72:
+            raise HTTPException(400, "Password terlalu panjang.")
+        hashed = hash_password(body.password)
+    else:
+        hashed = info["password_hash"]
+    await db.settings.update_one(
+        {"_id": "cashier"},
+        {
+            "$set": {
+                "username": username,
+                "password_hash": hashed,
+                "active": body.active,
+                "version": str(uuid.uuid4()),
+            }
+        },
+        upsert=True,
+    )
     return {"ok": True}
 
-# ============ Product Reviews ============
+
+@api_router.post("/admin/rewards")
+async def create_reward(body: lp.Reward, admin=Depends(get_current_admin)):
+    return await points.save_reward(None, body, admin["username"])
+
+
+@api_router.put("/admin/rewards/{rid}")
+async def edit_reward(rid: str, body: lp.Reward, admin=Depends(get_current_admin)):
+    return await points.save_reward(rid, body, admin["username"])
+
+
+@api_router.post("/member/redeem")
+async def request_reward(body: lp.Redeem, request: Request, member=Depends(get_current_member)):
+    check_rate_limit("redeem", member["id"], 12, 600)
+    if not verify_password(body.password, member["password_hash"]):
+        raise HTTPException(400,"Password member salah.")
+    return await points.redeem(member, body)
+
+
+@api_router.patch("/admin/redemptions/{rid}")
+async def change_redemption(rid:str, body:lp.Decision, admin=Depends(get_current_admin)):
+    return await points.decide(rid, body, admin["username"])
+
+
+# ============ Reviews ============
 def review_public(r: dict) -> dict:
     return {
         "id": r.get("id"),
@@ -1371,7 +1570,7 @@ async def create_public_review(payload: PublicReviewIn, request: Request):
     if not order_code:
         raise HTTPException(status_code=400, detail="Masukkan kode pesananmu dulu")
     order = await db.orders.find_one({"code": order_code}, {"_id": 0})
-    if not order:
+    if not order or order.get("channel")=="offline":
         raise HTTPException(status_code=404, detail="Kode pesanan tidak ditemukan")
     if order.get("status") != "Selesai":
         raise HTTPException(

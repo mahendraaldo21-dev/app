@@ -9,6 +9,7 @@ const links = [
   ["/", "Beranda", "nav-home"],
   ["/shop", "Katalog", "nav-shop"],
   ["/cek-pesanan", "Cek pesanan", "nav-track"],
+  ["/member", "Member", "nav-member"],
   ["/download", "Aplikasi", "nav-download"],
 ];
 
