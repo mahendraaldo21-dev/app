@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useRef } from "react";
-import { Store, CheckCircle2, ReceiptText } from "lucide-react";
+import { Basket, useQuote, Breakdown } from "@/components/Basket";
+import { cartLines } from "@/lib/discount";
+import React, { useEffect, useState } from "react";
+import { Store, CheckCircle2 } from "lucide-react";
 import { api, formatRupiah } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { errorText, newId, pointsText, pointCard } from "@/lib/points";
+import { errorText, newId, pointCard } from "@/lib/points";
 import { toast } from "sonner";
 
 export function useBuyer(username) {
@@ -38,32 +40,36 @@ export default function Counter() {
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [id, setId] = useState(newId);
-  const input = useRef(null);
+  const [code, setCode] = useState("");
+  const [items, setItems] = useState([]);
   const buyer = useBuyer(username);
-  const total = Number(amount);
-  const valid = buyer && !buyer.error && total > 0 && total <= 1000000000;
-  const gain = valid ? Math.floor((total + buyer.carry) / buyer.step) : 0;
+  const preview = useQuote(items, code);
+  const manual = !code.trim() && !items.length;
+  const total = manual ? Number(amount) : preview.quote?.total;
+  const valid = (!username.trim() || (buyer && !buyer.error)) && (manual ? total > 0 : !!preview.quote);
   const next = () => {
     setSaved(null);
-    setUsername("");
+    setId(newId());
     setAmount("");
     setReceipt("");
-    setId(newId());
-    requestAnimationFrame(() => input.current?.focus());
+    setUsername("");
+    setCode("");
+    setItems([]);
   };
   const submit = async (e) => {
     e.preventDefault();
     if (busy || !valid) return;
     setBusy(true);
     try {
-      const r = await api.post("/staff/sales", {
-        member_username: buyer.username,
+      const { data } = await api.post("/staff/sales", {
+        member_username: username.trim(),
+        request_id: id,
         total,
         receipt: receipt.trim(),
-        step: buyer.step,
-        request_id: id,
+        items: cartLines(items),
+        coupon_code: code.trim(),
       });
-      setSaved(r.data);
+      setSaved(data);
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -71,123 +77,86 @@ export default function Counter() {
     }
   };
   return (
-    <section className={pointCard + " max-w-2xl mx-auto"}>
-      <div className="flex items-center gap-3 mb-4">
-        <span className="store-icon">
-          <Store size={22} />
-        </span>
-        <div>
-          <h2 className="font-heading text-2xl font-semibold">Kasir toko</h2>
-          <p className="text-sm text-muted-foreground">Catat belanja member setelah pembayaran diterima.</p>
-        </div>
-      </div>
+    <section className={pointCard + " mx-auto max-w-xl space-y-4"}>
+      <h2 className="font-heading text-xl flex items-center gap-2 font-semibold">
+        <Store size={22} />
+        Kasir toko
+      </h2>
       {saved ? (
-        <div className="space-y-4" role="status">
-          <div className="rounded-xl p-5 bg-success-soft text-success-ink">
+        <>
+          <p className="flex gap-2 items-center text-brand-ink">
             <CheckCircle2 />
-            <h3 className="text-xl font-semibold mt-2">
-              {saved.status === "Selesai" ? "Transaksi tercatat" : "Transaksi dibatalkan"}
-            </h3>
-            <p className="break-words">
-              @{saved.username} · {formatRupiah(saved.total)}
-            </p>
-            <p>
-              Saldo tersedia <strong>{pointsText(saved.balance)}</strong>
-            </p>
-            <p className="mt-2 text-xs break-all">Nota {saved.receipt}</p>
-          </div>
-          <Button onClick={next} className="w-full h-12">
+            {saved.status} · {saved.receipt}
+          </p>
+          {saved.pricing ? (
+            <Breakdown quote={saved.pricing} />
+          ) : (
+            <p>Total {formatRupiah(saved.total)}</p>
+          )}
+          <Button onClick={next} className="w-full">
             Transaksi berikutnya
           </Button>
-        </div>
+        </>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <label className="block text-sm font-semibold">
-            Username member
+        <form onSubmit={submit} className="space-y-4 text-sm">
+          <p className="text-muted-foreground">
+            Pakai satu kode dan pilih semua barang dari katalog. Untuk pesanan WhatsApp, selesaikan
+            transaksi di menu Pesanan.
+          </p>
+          <label className="block">
+            Kupon toko atau kode affiliate (opsional)
             <Input
-              data-testid="cash-username"
-              ref={input}
-              autoCapitalize="none"
-              autoComplete="off"
-              maxLength={30}
-              placeholder="Misalnya budi123"
-              required
-              value={username}
-              className="mt-1 h-12 text-base"
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={busy}
+              data-testid="cash-code"
+              className="mt-1"
+              maxLength={100}
+              value={code}
+              placeholder="Satu kode per nota"
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
           </label>
-          <div aria-live="polite" className="text-sm">
-            {buyer?.error ? (
-              <p className="text-danger-ink">{buyer.error}</p>
-            ) : buyer ? (
-              <div className="flex justify-between items-center gap-2 rounded-xl p-3 bg-accent text-accent-foreground">
-                <strong className="break-all">{buyer.name}</strong>
-                <span className="shrink-0">{pointsText(buyer.balance)}</span>
-              </div>
-            ) : username.trim().length >= 3 ? (
-              "Mencari member…"
-            ) : (
-              "Cocokkan nama member sebelum menyimpan."
-            )}
-          </div>
-          <label className="block text-sm font-semibold">
-            Total dibayar setelah diskon (Rp)
-            <Input
-              data-testid="cash-total"
-              inputMode="numeric"
-              placeholder="0"
-              required
-              value={amount ? total.toLocaleString("id-ID") : ""}
-              onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 10))}
-              disabled={busy}
-              className="mt-1 h-12 text-xl font-semibold"
-            />
-          </label>
-          {total > 1000000000 && <p role="alert">Periksa nominal transaksi.</p>}
-          <details className="text-sm text-muted-foreground">
-            <summary className="cursor-pointer font-semibold text-brand-ink">
-              Nomor nota kasir (opsional)
-            </summary>
-            <label className="block mt-1">
-              Gunakan nomor unik untuk mencegah input ulang.
+          <Basket items={items} onChange={setItems} preview={preview} />
+          {manual && (
+            <label className="block">
+              Atau isi total nota tanpa kode (Rp)
               <Input
-                maxLength={60}
-                placeholder="Otomatis jika kosong"
-                value={receipt}
-                disabled={busy}
-                onChange={(e) => setReceipt(e.target.value)}
-                className="mt-1 h-11"
+                data-testid="cash-total"
+                type="number"
+                min="1"
+                required
+                className="mt-1"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
               />
             </label>
-          </details>
-          {valid && (
-            <div className="bg-accent text-accent-foreground p-4 rounded-xl" aria-live="polite">
-              <div className="flex gap-2 items-center justify-between flex-wrap">
-                <span>{formatRupiah(total)}</span>
-                <strong className="font-heading text-2xl">+{pointsText(gain)}</strong>
-              </div>
-              <p className="text-xs mt-1">
-                {buyer.carry > 0
-                  ? "Termasuk sisa belanja sebelumnya " + formatRupiah(buyer.carry) + ". "
-                  : ""}
-                {(total + buyer.carry) % buyer.step > 0
-                  ? "Sisa " +
-                    formatRupiah((total + buyer.carry) % buyer.step) +
-                    " dibawa ke transaksi berikutnya."
-                  : "Setiap " + formatRupiah(buyer.step) + " mendapat 1 poin."}
-              </p>
-            </div>
           )}
-          <Button type="submit" data-testid="cash-submit" disabled={!valid || busy} className="w-full h-12">
-            <ReceiptText />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label>
+              Username pembeli (opsional)
+              <Input
+                data-testid="cash-username"
+                className="mt-1"
+                value={username}
+                maxLength={30}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+              {buyer && <small>{buyer.error || buyer.name}</small>}
+            </label>
+            <label>
+              Nomor nota (opsional)
+              <Input
+                className="mt-1"
+                value={receipt}
+                maxLength={60}
+                onChange={(e) => setReceipt(e.target.value)}
+              />
+            </label>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Saldo hanya diberikan ke pemilik kode affiliate. Username pembeli hanya untuk riwayat.
+          </p>
+          <Button data-testid="cash-save" className="w-full h-11" disabled={!valid || busy}>
             {busy ? "Menyimpan…" : "Lunas · Simpan transaksi"}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            Khusus belanja langsung. Pesanan WhatsApp yang diambil di toko cukup diselesaikan lewat menu
-            Pesanan.
-          </p>
         </form>
       )}
     </section>

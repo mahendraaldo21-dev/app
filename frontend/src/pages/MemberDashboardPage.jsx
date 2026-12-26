@@ -1,3 +1,4 @@
+import AffiliateWallet from "@/components/AffiliateWallet";
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { memberApi } from "@/lib/memberApi";
@@ -23,7 +24,7 @@ export function buildShareMessage(data, origin) {
   let text = `Belanja alat rumah tangga di ${STORE_INFO.name}! Pakai kode ${code} di keranjang untuk diskon ${describeCoupon(data.coupon)}`;
   const min = Number(data.coupon.min_purchase) || 0;
   if (min > 0) text += ` (minimal belanja ${formatRupiah(min)})`;
-  return `${text}.\n${origin}/shop`;
+  return `${text} tanpa batas potongan untuk produk yang memenuhi syarat. Pilih satu kode saja.\n${origin}/shop`;
 }
 
 function Exchange({ reward, onDone }) {
@@ -85,8 +86,8 @@ function Exchange({ reward, onDone }) {
         />
       </label>
       <p className="text-xs text-muted-foreground">
-        {digital ? "Cek lagi nomor tujuan. " : ""}Admin akan memproses hadiah. Poin ditahan sejak pengajuan
-        dan kembali jika ditolak.
+        {digital ? "Cek lagi nomor tujuan. " : ""}Admin akan memproses hadiah. Poin ditahan sejak
+        pengajuan dan kembali jika ditolak.
       </p>
       {error && (
         <p className="text-danger-ink" role="alert">
@@ -106,7 +107,10 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
   const shareMessage = buildShareMessage(data, origin);
   const next = rewards.find((item) => item.remaining !== 0 && item.cost > stats.balance);
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 space-y-5" data-testid="member-dashboard">
+    <div
+      className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 space-y-5"
+      data-testid="member-dashboard"
+    >
       <div className="flex flex-wrap items-center gap-3 justify-between">
         <h1 className="font-semibold text-3xl break-all">Halo, {member.name}</h1>
         <div className="flex gap-2">
@@ -135,7 +139,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-[#d4e3ff]">Username di kasir</p>
+            <p className="text-xs text-[#d4e3ff]">Username member</p>
             <button
               className="font-semibold inline-flex max-w-full items-center gap-2 py-2"
               onClick={() => onCopyCode(member.member_id)}
@@ -146,18 +150,43 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
           </div>
         </div>
         <div className="mt-5 pt-4 border-t border-white/25 text-sm text-[#e2ebff] space-y-1">
-          <p>Setiap {formatRupiah(stats.step)} belanja online atau di toko mendapat 1 poin.</p>
-          {stats.carry > 0 && (
-            <p>
-              Sisa belanja {formatRupiah(stats.carry)} ikut dihitung di transaksi berikutnya dengan tarif
-              yang sama.
-            </p>
-          )}
+          <p>Tukar saldo affiliate menjadi poin untuk memilih hadiah.</p>
           <p>
             {pointsText(stats.held)} ditahan · {pointsText(stats.spent)} sudah ditukar
           </p>
         </div>
       </section>
+      <AffiliateWallet data={data} onRefresh={onRefresh}>
+        {coupon.active && coupon.discount_percent > 0 && (
+          <section className="border-t pt-4">
+            <h2 className="font-semibold text-xl">Kode affiliate · {member.referral_code}</h2>
+            <p className="text-sm mt-1 text-muted-foreground">
+              Pakai sendiri atau bagikan. Pembeli hemat 5% tanpa batas potongan. Kamu mendapat saldo 2%
+              dari nilai barang yang memenuhi syarat setelah diskon saat pesanan selesai.
+              {coupon.min_purchase > 0 && " Minimal belanja " + formatRupiah(coupon.min_purchase) + "."}
+            </p>
+            <div className="flex flex-wrap gap-2 mt-4">
+              <Button variant="outline" onClick={() => onCopyCode(member.referral_code)}>
+                <Copy />
+                Salin kode
+              </Button>
+              <Button variant="outline" onClick={() => onCopyMessage(shareMessage)}>
+                Salin ajakan
+              </Button>
+              <Button asChild className="bg-wa text-white">
+                <a
+                  href={"https://wa.me/?text=" + encodeURIComponent(shareMessage)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle />
+                  Bagikan kupon
+                </a>
+              </Button>
+            </div>
+          </section>
+        )}
+      </AffiliateWallet>
       {stats.legacy_rupiah !== 0 && (
         <p className="bg-gold-soft text-gold-ink rounded-xl p-3 text-sm">
           Saldo lama {formatRupiah(stats.legacy_rupiah)} masih tercatat terpisah. Hubungi admin untuk
@@ -230,7 +259,9 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
       </Dialog>
       <section className={pointCard}>
         <h2 className="text-xl font-semibold">Riwayat penukaran</h2>
-        {!redemptions.length && <p className="text-sm mt-2 text-muted-foreground">Belum ada penukaran.</p>}
+        {!redemptions.length && (
+          <p className="text-sm mt-2 text-muted-foreground">Belum ada penukaran.</p>
+        )}
         {redemptions.map((r) => (
           <article key={r.id} className="border-t py-3 mt-3 text-sm break-words">
             <div className="flex justify-between flex-wrap gap-2">
@@ -244,7 +275,9 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
             <p className="text-muted-foreground text-xs mt-1">
               {dateText(r.created_at)} {r.target ? " · " + r.target : ""}
             </p>
-            {r.note && <div className="bg-accent p-3 rounded-xl mt-3 select-all break-all">{r.note}</div>}
+            {r.note && (
+              <div className="bg-accent p-3 rounded-xl mt-3 select-all break-all">{r.note}</div>
+            )}
           </article>
         ))}
       </section>
@@ -252,7 +285,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
         <h2 className="text-xl font-semibold">Riwayat belanja</h2>
         <p className="text-sm mt-1 mb-3 text-muted-foreground">
           {orders.length
-            ? "Poin dihitung setelah transaksi selesai."
+            ? "Belanja baru tidak menambah poin otomatis. Lihat komisi di bagian saldo affiliate."
             : "Sebutkan username di kasir atau isi di keranjang saat belanja online."}
         </p>
         <ul className="divide-y text-sm" data-testid="member-orders">
@@ -267,7 +300,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
                 </p>
               </div>
               <strong className="text-brand-ink text-right">
-                {o.status === "Selesai" ? "+" + pointsText(o.points) : "—"}
+                {o.points ? "+" + pointsText(o.points) : "—"}
               </strong>
             </li>
           ))}
@@ -290,35 +323,6 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
           </>
         )}
       </section>
-      {coupon.active && coupon.discount_percent > 0 && (
-        <section className={pointCard}>
-          <h2 className="font-semibold text-xl">Kupon diskon · {member.referral_code}</h2>
-          <p className="text-sm mt-1 text-muted-foreground">
-            {describeCoupon(coupon)}
-            {coupon.min_purchase > 0 ? " · Minimal " + formatRupiah(coupon.min_purchase) : ""}. Poin masuk
-            ke username pembeli.
-          </p>
-          <div className="flex flex-wrap gap-2 mt-4">
-            <Button variant="outline" onClick={() => onCopyCode(member.referral_code)}>
-              <Copy />
-              Salin kode
-            </Button>
-            <Button variant="outline" onClick={() => onCopyMessage(shareMessage)}>
-              Salin ajakan
-            </Button>
-            <Button asChild className="bg-wa text-white">
-              <a
-                href={"https://wa.me/?text=" + encodeURIComponent(shareMessage)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageCircle />
-                Bagikan kupon
-              </a>
-            </Button>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

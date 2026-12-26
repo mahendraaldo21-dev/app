@@ -1,3 +1,5 @@
+import { cartLines } from "@/lib/discount";
+import { Basket, useQuote } from "@/components/Basket";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, formatRupiah, STORE_INFO } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -115,9 +117,9 @@ export function OrdersView({
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-        Pesanan online mendapat poin saat statusnya Selesai. Untuk pembelian langsung gunakan tab Kasir.
-        Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan menulis alamat atau
-        nomor telepon di sana.
+        Komisi hanya masuk ke saldo pemilik kode affiliate saat status Selesai. Untuk pembelian langsung
+        gunakan tab Kasir. Ringkasan barang dan catatan <strong>tampil ke pembeli</strong>, jadi jangan
+        menulis alamat atau nomor telepon di sana.
       </p>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -184,12 +186,16 @@ export function OrdersView({
                 </TableCell>
                 <TableCell className="font-medium">
                   {o.customer_name}
-                  {o.member_username && <div className="text-xs text-brand-ink">@{o.member_username}</div>}
+                  {o.member_username && (
+                    <div className="text-xs text-brand-ink">@{o.member_username}</div>
+                  )}
                   {o.purchase_ref && o.purchase_ref !== o.code && (
                     <div className="text-xs text-muted-foreground break-all">{o.purchase_ref}</div>
                   )}
                   {o.coupon_code ? (
-                    <div className="text-xs font-normal text-muted-foreground">Kupon: {o.coupon_code}</div>
+                    <div className="text-xs font-normal text-muted-foreground">
+                      {o.pricing?.rule?.kind === "affiliate" ? "Affiliate" : "Kupon"} · {o.coupon_code}
+                    </div>
                   ) : null}
                 </TableCell>
                 <TableCell className="max-w-[240px]">
@@ -207,7 +213,7 @@ export function OrdersView({
                 </TableCell>
                 <TableCell>
                   <Select
-                    disabled={!!o.commission_member_id}
+                    disabled={!!o.commission_member_id || (!!o.pricing && o.status === "Dibatalkan")}
                     value={o.status}
                     onValueChange={(v) => onStatusChange(o, v)}
                   >
@@ -215,11 +221,13 @@ export function OrdersView({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(o.channel === "offline" ? ["Selesai", "Dibatalkan"] : ORDER_STATUSES).map((s) => (
-                        <SelectItem key={s} value={s}>
-                          {s}
-                        </SelectItem>
-                      ))}
+                      {(o.channel === "offline" ? ["Selesai", "Dibatalkan"] : ORDER_STATUSES).map(
+                        (s) => (
+                          <SelectItem key={s} value={s}>
+                            {s}
+                          </SelectItem>
+                        ),
+                      )}
                     </SelectContent>
                   </Select>
                 </TableCell>
@@ -247,7 +255,7 @@ export function OrdersView({
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
-                  {!o.member_pk && !o.points_history && !o.commission_member_id && (
+                  {!o.pricing && !o.member_pk && !o.points_history && !o.commission_member_id && (
                     <Button
                       data-testid={`delete-order-${o.id}`}
                       size="sm"
@@ -286,7 +294,13 @@ export function OrderForm({ initial, onDone }) {
   const buyer = useBuyer(form.member_username);
   const offline = initial?.channel === "offline";
   const legacy = !!initial?.commission_member_id;
-  const paste = (e) => {
+  const [items, setItems] = useState(initial?.pricing?.items || []);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(false);
+  const preview = useQuote(items, form.coupon_code, initial?.pricing ? initial : null);
+  const useCatalog = !!initial?.pricing || (!initial && (!!items.length || !!form.coupon_code.trim()));
+  const needsQuote = useCatalog && !preview.quote;
+  const paste = async (e) => {
     e.preventDefault();
     const lines = e.clipboardData
       .getData("text")
@@ -301,13 +315,27 @@ export function OrderForm({ initial, onDone }) {
     const receipt = get("Referensi:").toUpperCase();
     const total = get("Total:").replace(/\D/g, "");
     if (!/^WA-[A-F0-9]{16}$/.test(receipt) || !total) {
-      toast.error("Salin pesan lengkap dari keranjang, termasuk referensi WA. Kamu juga bisa isi manual.");
+      toast.error(
+        "Salin pesan lengkap dari keranjang, termasuk referensi WA. Kamu juga bisa isi manual.",
+      );
       return;
     }
     const summary = lines
       .filter((l) => /^\d+\. .+ x\d+ — Rp/.test(l))
       .map((l) => l.split(" — Rp")[0])
       .join("\n");
+    let basket = null;
+    setImporting(true);
+    try {
+      basket = (await api.get("/admin/checkout/" + receipt)).data;
+    } catch (err) {
+      toast.error(errText(err, "Cek rincian secara manual. Referensi belum bisa dimuat."));
+      if (err.response?.status !== 404) return;
+    } finally {
+      setImporting(false);
+    }
+    setImported(!!basket);
+    setItems(basket?.items || []);
     setForm((prev) => ({
       ...prev,
       receipt,
@@ -315,18 +343,31 @@ export function OrderForm({ initial, onDone }) {
       customer_name: get("Nama:"),
       member_username: get("Username member:"),
       delivery_method: get("Pengiriman:") === "Diantar" ? "delivery" : "pickup",
-      items_summary: summary,
-      coupon_code: get("Kupon:").split(" ")[0],
+      items_summary: basket?.items_summary || summary,
+      coupon_code: basket ? basket.rule?.code || "" : get("Kupon:").split(" ")[0],
       status: "Diterima",
     }));
-    toast.success("Data terisi. Cocokkan isi pesanan, username, dan nilai pembayaran.");
+    if (
+      basket &&
+      (basket.total !== Number(total) || (basket.rule?.code || "") !== get("Kupon:").split(" (")[0])
+    ) {
+      toast.error(
+        "Pesan WhatsApp berbeda dari keranjang. Rincian katalog dipakai. Konfirmasi ke pembeli.",
+      );
+    } else if (basket) toast.success("Keranjang ditemukan. Periksa nama, barang dan pembayaran.");
   };
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async (e) => {
     e.preventDefault();
+    if (importing || saving || needsQuote) return;
     setSaving(true);
     const payload = buildPayload(form);
+    if (useCatalog) {
+      payload.items = cartLines(items);
+      payload.total = preview.quote.total;
+      payload.items_summary = preview.quote.items_summary;
+    }
     try {
       if (initial?.id) {
         const res = await api.put(`/admin/orders/${initial.id}`, payload);
@@ -355,6 +396,7 @@ export function OrderForm({ initial, onDone }) {
               className="mt-1 bg-background"
               value=""
               onChange={() => {}}
+              disabled={importing}
               onPaste={paste}
               placeholder="Tempel pesan keranjang di sini, atau isi manual di bawah."
             />
@@ -369,7 +411,7 @@ export function OrderForm({ initial, onDone }) {
           Referensi WhatsApp atau nota (opsional)
           <Input
             className="mt-1"
-            disabled={!!initial}
+            disabled={!!initial || imported}
             maxLength={60}
             value={form.receipt}
             onChange={(e) => change("receipt", e.target.value)}
@@ -378,18 +420,18 @@ export function OrderForm({ initial, onDone }) {
         </label>
       )}
       <label className="block text-sm">
-        Username member {offline ? "" : "(opsional)"}
+        Username pembeli (opsional)
         <Input
           data-testid="order-username"
           className="mt-1"
           value={form.member_username}
           disabled={legacy}
-          required={offline}
+          required={offline && !initial?.earning_mode}
           maxLength={30}
           autoCapitalize="none"
           autoComplete="off"
           onChange={(e) => change("member_username", e.target.value)}
-          placeholder="Username untuk poin belanja"
+          placeholder="Username untuk riwayat pembeli"
         />
       </label>
       {legacy ? (
@@ -403,6 +445,51 @@ export function OrderForm({ initial, onDone }) {
           {buyer.name} · {pointsText(buyer.balance)} tersedia
         </p>
       ) : null}
+      <label className="block text-sm">
+        Kupon toko atau kode affiliate (opsional)
+        <Input
+          disabled={!!initial || imported}
+          data-testid="form-order-coupon"
+          maxLength={100}
+          value={form.coupon_code}
+          onChange={(e) => change("coupon_code", e.target.value.toUpperCase())}
+          placeholder="Satu kode per pesanan"
+          className="mt-1"
+        />
+      </label>
+      {imported && (
+        <p className="text-xs text-muted-foreground">
+          Jumlah dan kode mengikuti referensi WA. Untuk perubahan, minta keranjang terbaru atau
+          <button
+            className="underline ml-1"
+            type="button"
+            onClick={() => {
+              setImported(false);
+              change("receipt", "");
+            }}
+          >
+            buat nota manual
+          </button>
+          .
+        </p>
+      )}
+      {useCatalog && (
+        <>
+          {initial && (
+            <p className="text-xs text-muted-foreground">
+              Untuk retur sebagian, masukkan jumlah yang tetap dibeli. Untuk retur penuh, pilih
+              Dibatalkan. Jika saldo sudah ditukar, komisi berikutnya akan menutup selisih.
+            </p>
+          )}
+          <Basket
+            items={items}
+            onChange={setItems}
+            preview={preview}
+            original={initial}
+            locked={imported || initial?.status === "Dibatalkan"}
+          />
+        </>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <Label>Nama Pembeli</Label>
@@ -419,7 +506,8 @@ export function OrderForm({ initial, onDone }) {
           <Textarea
             data-testid="form-order-items"
             rows={4}
-            value={form.items_summary}
+            readOnly={useCatalog}
+            value={useCatalog ? preview.quote?.items_summary || "" : form.items_summary}
             onChange={(e) => change("items_summary", e.target.value)}
             placeholder={"1x Panci Susu Fujika\n2x Peeler BMW"}
             required
@@ -432,11 +520,11 @@ export function OrderForm({ initial, onDone }) {
         <div>
           <Label>Total setelah diskon, tanpa ongkir (Rp)</Label>
           <Input
-            disabled={legacy}
+            disabled={legacy || useCatalog}
             data-testid="form-order-total"
             type="number"
             min="0"
-            value={form.total}
+            value={useCatalog ? (preview.quote?.total ?? "") : form.total}
             onChange={(e) => change("total", e.target.value)}
             className="mt-1"
           />
@@ -459,7 +547,11 @@ export function OrderForm({ initial, onDone }) {
         </div>
         <div className="col-span-2">
           <Label>Status</Label>
-          <Select disabled={legacy} value={form.status} onValueChange={(v) => change("status", v)}>
+          <Select
+            disabled={legacy || (!!initial?.pricing && initial.status === "Dibatalkan")}
+            value={form.status}
+            onValueChange={(v) => change("status", v)}
+          >
             <SelectTrigger data-testid="form-order-status" className="mt-1">
               <SelectValue />
             </SelectTrigger>
@@ -471,20 +563,6 @@ export function OrderForm({ initial, onDone }) {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="col-span-2">
-          <Label>Kode Kupon yang Dipakai (opsional)</Label>
-          <Input
-            disabled={offline || legacy}
-            data-testid="form-order-coupon"
-            value={form.coupon_code}
-            onChange={(e) => change("coupon_code", e.target.value.toUpperCase())}
-            placeholder="contoh: HEMAT10"
-            className="mt-1"
-          />
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Dihitung sebagai satu pemakaian kupon. Kalau pesanan dibatalkan, kuotanya kembali.
-          </p>
         </div>
         <div className="col-span-2">
           <Label>Catatan untuk Pembeli (opsional)</Label>
@@ -504,6 +582,8 @@ export function OrderForm({ initial, onDone }) {
           type="submit"
           disabled={
             saving ||
+            importing ||
+            needsQuote ||
             !!(
               form.member_username.trim() &&
               (!buyer || buyer.error) &&
@@ -567,7 +647,11 @@ export function ShareDialog({ order, onClose }) {
             {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
             {copied ? "Tersalin" : "Salin pesan"}
           </Button>
-          <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
             <Button type="button" className="rounded-full bg-wa text-white">
               <MessageCircle className="h-4 w-4 mr-2" /> Kirim lewat WhatsApp
             </Button>

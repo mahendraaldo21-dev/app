@@ -54,6 +54,7 @@ export function buildProductPayload(form) {
       image_url: normalizedImage1,
       image_url_2: normalizedImage2,
       is_pinned: Boolean(form.is_pinned),
+      no_code_discount: Boolean(form.no_code_discount),
       stock: parseInt(form.stock, 10) || 0,
       variant_label: cleaned.length > 0 ? form.variant_label.trim() : "",
       variants: cleaned,
@@ -84,6 +85,7 @@ export default function ProductFormV2({ initial, categories, onDone }) {
     image_url: initial?.image_url || "",
     image_url_2: initial?.image_url_2 || "",
     is_pinned: Boolean(initial?.is_pinned),
+    no_code_discount: !!initial?.no_code_discount,
     stock: initial?.stock ?? 0,
     variant_label: initial?.variant_label || "",
     variants: Array.isArray(initial?.variants)
@@ -202,6 +204,17 @@ export default function ProductFormV2({ initial, categories, onDone }) {
           </div>
         )}
 
+        <label htmlFor="form-product-no-code" className="col-span-2 flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-accent/50 p-3">
+          <input id="form-product-no-code" data-testid="form-product-no-code" type="checkbox"
+            checked={form.no_code_discount} onChange={e => change("no_code_discount", e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-blue-900" />
+          <span className="text-sm font-medium">Tidak bisa didiskon pakai kode
+            <span className="block mt-1 text-xs font-normal text-muted-foreground">
+              Berlaku untuk semua varian. Kupon toko, diskon dan komisi affiliate tidak berlaku.
+              Harga jual, harga coret dan label promo tetap tampil.
+            </span>
+          </span>
+        </label>
         <div className="col-span-2">
           <Label>Kategori</Label>
           <Select value={form.category || "__none__"} onValueChange={(v) => change("category", v === "__none__" ? "" : v)}>

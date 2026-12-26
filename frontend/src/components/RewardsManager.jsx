@@ -42,7 +42,9 @@ function RewardEditor({ initial, save, busy }) {
         };
         save(
           () =>
-            initial.id ? api.put("/admin/rewards/" + initial.id, body) : api.post("/admin/rewards", body),
+            initial.id
+              ? api.put("/admin/rewards/" + initial.id, body)
+              : api.post("/admin/rewards", body),
           "Hadiah disimpan",
         );
       }}
@@ -97,7 +99,8 @@ function RewardEditor({ initial, save, busy }) {
         </label>
       </div>
       <p className="text-xs text-muted-foreground">
-        Kuota mencakup hadiah yang sudah dipesan dan diserahkan. Untuk menambah stok, naikkan kuota total.
+        Kuota mencakup hadiah yang sudah dipesan dan diserahkan. Untuk menambah stok, naikkan kuota
+        total.
       </p>
       <label className="flex gap-2 items-center">
         <input
@@ -190,15 +193,15 @@ function Settings({ data, save, busy }) {
           e.preventDefault();
           if (
             window.confirm(
-              "Aturan baru berlaku untuk transaksi berikutnya. Sisa belanja tetap tersimpan per tarif.",
+              "Kurs ini berlaku saat member menukar saldo affiliate. Poin yang sudah ditukar tetap sama.",
             )
           )
             save(() => api.put("/admin/points/rate", { step: Number(step) }), "Aturan diperbarui");
         }}
       >
-        <h2 className="text-xl font-semibold">Aturan poin</h2>
+        <h2 className="text-xl font-semibold">Kurs saldo affiliate</h2>
         <label className="block">
-          Belanja untuk 1 poin (Rp)
+          Saldo affiliate untuk 1 poin (Rp)
           <Input
             type="number"
             min={1}
@@ -210,8 +213,8 @@ function Settings({ data, save, busy }) {
           />
         </label>
         <p className="text-xs text-muted-foreground">
-          Saat ini {formatRupiah(data.step)} per poin. Sisa belanja ikut dihitung pada transaksi berikutnya
-          dengan tarif yang sama.
+          Saat ini {formatRupiah(data.step)} per poin. Sisa saldo tetap tersimpan sampai penukaran
+          berikutnya.
         </p>
         <Button disabled={busy || Number(step) === data.step}>Simpan aturan</Button>
       </form>
@@ -231,8 +234,8 @@ function Settings({ data, save, busy }) {
           }}
         >
           <p className="text-xs text-muted-foreground">
-            Masuk lewat halaman login admin. Kasir hanya bisa mencari member dan mencatat belanja di toko.
-            Menyimpan perubahan mengakhiri sesi kasir lama.
+            Masuk lewat halaman login admin. Kasir hanya bisa mencari member dan mencatat belanja di
+            toko. Menyimpan perubahan mengakhiri sesi kasir lama.
           </p>
           <label className="block">
             Username kasir
@@ -321,7 +324,9 @@ export default function RewardsManager() {
             </Button>
           </div>
           {pending.length === 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">Belum ada penukaran yang perlu diproses.</p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Belum ada penukaran yang perlu diproses.
+            </p>
           )}
           <div className="divide-y text-sm">
             {pending.map((r) => (

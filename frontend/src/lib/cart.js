@@ -14,8 +14,7 @@ const loadInitial = () => {
 };
 
 // Compose unique cart-line id from product id + variant name (if any)
-const lineId = (productId, variantName) =>
-  variantName ? `${productId}::${variantName}` : productId;
+const lineId = (productId, variantName) => (variantName ? `${productId}::${variantName}` : productId);
 
 export const CartProvider = ({ children }) => {
   const [items, setItems] = useState(loadInitial);
@@ -39,6 +38,8 @@ export const CartProvider = ({ children }) => {
         const next = [...prev];
         next[idx] = {
           ...next[idx],
+          no_code_discount: !!product.no_code_discount,
+          price,
           image_url: product.image_url || "",
           image_url_2: product.image_url_2 || "",
           qty: next[idx].qty + qty,
@@ -50,6 +51,7 @@ export const CartProvider = ({ children }) => {
         {
           id,
           product_id: product.id,
+          no_code_discount: !!product.no_code_discount,
           name: product.name,
           variant_name: variantName,
           variant_label: product.variant_label || null,
@@ -64,9 +66,7 @@ export const CartProvider = ({ children }) => {
 
   const updateQty = (id, qty) => {
     setItems((prev) =>
-      prev
-        .map((p) => (p.id === id ? { ...p, qty: Math.max(0, qty) } : p))
-        .filter((p) => p.qty > 0)
+      prev.map((p) => (p.id === id ? { ...p, qty: Math.max(0, qty) } : p)).filter((p) => p.qty > 0),
     );
   };
 
@@ -87,12 +87,26 @@ export const CartProvider = ({ children }) => {
         if (!prod) return it;
         const nextImg1 = prod.image_url || "";
         const nextImg2 = prod.image_url_2 || "";
-        if ((it.image_url || "") === nextImg1 && (it.image_url_2 || "") === nextImg2) {
+        const current = it.variant_name
+          ? (prod.variants || []).find((v) => v.name === it.variant_name)
+          : prod;
+        const price = current?.price ?? it.price;
+        if (
+          it.price === price &&
+          it.name === prod.name &&
+          it.no_code_discount === !!prod.no_code_discount &&
+          (it.image_url || "") === nextImg1 &&
+          (it.image_url_2 || "") === nextImg2
+        ) {
           return it;
         }
         changed = true;
         return {
           ...it,
+          price,
+          name: prod.name,
+          product_id: pid,
+          no_code_discount: !!prod.no_code_discount,
           image_url: nextImg1,
           image_url_2: nextImg2,
         };

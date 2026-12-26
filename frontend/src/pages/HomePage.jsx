@@ -15,7 +15,7 @@ const highlights = [
 
 const shortcuts = [
   [ClipboardList, "Cek pesanan", "Lacak status dengan kode pesanan.", "/cek-pesanan", "cek-pesanan-btn"],
-  [UserRound, "Akun member", "Cek poin belanja dan tukar hadiah.", "/member/login", "member-login-btn"],
+  [UserRound, "Akun member", "Cek saldo affiliate dan tukar hadiah.", "/member/login", "member-login-btn"],
   [Download, "Aplikasi Android", "Unduh aplikasi Lawanglimo.", "/download", "download-btn"],
 ];
 
@@ -35,7 +35,7 @@ export default function HomePage() {
         <div className="store-hero">
           <a href="#lokasi" className="store-location"><MapPin size={16} aria-hidden="true" /> Toko di Ambarawa</a>
           <h1 id="home-title">Kebutuhan harian <em>dan alat rumah tangga.</em></h1>
-          <p>Belanja langsung di toko atau pesan lewat WhatsApp. Gunakan username member yang sama untuk mengumpulkan poin.</p>
+          <p>Belanja langsung di toko atau pesan lewat WhatsApp. Gunakan kode affiliate untuk diskon 5% pada produk yang memenuhi syarat.</p>
           <Link to="/shop" data-testid="belanja-sekarang-btn" className="store-hero-cta">
             Belanja sekarang <ArrowRight size={18} aria-hidden="true" />
           </Link>

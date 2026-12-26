@@ -1,6 +1,52 @@
-# Lawanglimo · Poin member
+# Lawanglimo Mart · Kupon dan affiliate
+26 Desember 2026 · Pembaruan kode sumber untuk aplikasi React dan FastAPI yang sudah ada
 
-Pembaruan dari app.rar, 26 Desember 2026. Satu toko dengan satu katalog dan akun member yang sama untuk transaksi di toko dan online. Paket ini berisi kode sumber React dan FastAPI. Belum diterbitkan ke situs atau database produksi.
+## Cara menandai barang
+
+1. Di **Admin → Produk**, cari nama atau kategori, misalnya beras.
+2. Centang **Tidak bisa didiskon pakai kode** di bawah nama barang. Tunggu konfirmasi tersimpan. Centang ini juga ada di formulir tambah dan edit.
+3. Aktifkan **Hanya yang tidak bisa didiskon pakai kode** untuk meninjau pilihanmu. Lepas centang di baris produk untuk mengizinkan kode lagi.
+4. Periksa halaman toko. Label muncul di kartu produk, pilihan varian, detail dan keranjang. Semua varian mengikuti produk induk.
+
+**Penting sebelum dibuka ke pelanggan** · Produk lama tetap menerima kode sampai kamu menandainya. Tidak ada penandaan otomatis berdasarkan nama atau kategori. Tandai sembako dan barang bermargin tipis terlebih dahulu. Harga jual dan harga coret tetap berfungsi. Barang promo yang tidak dicentang masih bisa mendapat potongan tambahan dari satu kode.
+
+## Cara kerja kode
+
+Pembeli memilih satu kupon toko atau satu kode affiliate per pesanan. Untuk mengganti kode yang dipakai, tekan **Hapus** lalu masukkan kode lain. Jika seluruh produk dikecualikan, keranjang tetap bisa dipesan tanpa kode.
+
+- Di **Admin → Kupon**, periksa kupon toko yang sudah ada. Untuk promo 90% dengan batas Rp10.000, isi persen 90 dan maksimal potongan 10000. Isi minimal, masa berlaku dan kuota sesuai kebutuhan. Aplikasi tidak menerbitkan kupon toko baru secara otomatis. Kupon toko tidak memberi komisi.
+- Di **Admin → Member**, daftarkan member. Kosongkan kolom kode supaya member memilih kodenya sendiri setelah masuk. Kode yang sudah dibuat bersifat tetap. Gunakan 3–20 huruf atau angka tanpa spasi. Kode harus unik di antara kupon dan member.
+- Kode aktif milik member memakai diskon **5% tanpa batas potongan**. Pemilik boleh memakainya sendiri. Sistem tetap memeriksa status akun, masa berlaku, kuota dan minimal yang sudah ada. Kode lama yang masih terhubung ke member mengikuti tarif affiliate baru.
+- Potongan hanya memakai jumlah harga jual produk yang memenuhi syarat. Minimal belanja kupon juga mengikuti jumlah tersebut. Ongkir dan barang yang dicentang tidak menghasilkan komisi. Persen dihitung sesudah menjumlahkan barang dan dibulatkan ke bawah ke rupiah penuh.
+- Saat pesanan **Selesai**, pemilik kode mendapat **2% × (subtotal yang memenuhi syarat − potongan affiliate)**. Username pembeli hanya menyimpan riwayat. Tidak ada poin belanja otomatis untuk transaksi baru.
+
+### Contoh satu keranjang
+
+Beras Rp75.000 dicentang, sapu Rp100.000 dan panci Rp200.000 tidak dicentang. Subtotal Rp375.000, dasar diskon Rp300.000.
+
+| Pilihan | Potongan | Pembayaran tanpa ongkir | Saldo pemilik kode |
+|---|---:|---:|---:|
+| Tanpa kode | Rp0 | Rp375.000 | Rp0 |
+| Kupon 90% maks. Rp10.000 | Rp10.000 | Rp365.000 | Rp0 |
+| Affiliate 5% | Rp15.000 | Rp360.000 | Rp5.700 |
+
+Pada subtotal yang memenuhi syarat sebesar Rp200.000, kedua kode memberi potongan Rp10.000. Untuk contoh Rp300.000 di atas, affiliate menghemat Rp5.000 lebih banyak.
+
+## Pesanan, kasir dan retur
+
+**Online** · Pembeli memesan lewat WhatsApp. Di **Pesanan → Tambah Pesanan**, tempel pesan lengkap. Referensi WA memuat rincian dari server selama 7 hari. Harga dan izin kode diperiksa lagi saat penyimpanan. Nama penerima perlu dilengkapi jika kosong. Jika harga sudah berubah, minta keranjang terbaru dan konfirmasi kembali. Pastikan belum ada pesanan dengan nota yang sama. Klik WhatsApp saja tidak mencatat pembayaran atau komisi.
+
+**Manual dan kasir** · Untuk pesanan manual dengan kode, masukkan satu kode dan pilih produk dari katalog. Di kasir, cari barang beserta variannya dan isi jumlah sebelum menekan **Lunas · Simpan transaksi**. Totalnya dihitung otomatis. Total nota manual tanpa rincian hanya berlaku tanpa kode. Isi nomor nota unik untuk membantu mendeteksi transaksi ganda. Jika pembeli memesan melalui WhatsApp dan membayar di kios, selesaikan pesanan yang sudah dicatat.
+
+**Retur** · Untuk retur sebagian, edit pesanan yang memiliki rincian produk. Kurangi jumlah menjadi yang tetap dibeli. Harga, aturan dan status pengecualian produk mengikuti saat pesanan dicatat. Potongan dan komisi dihitung ulang. Untuk retur penuh pilih **Dibatalkan**. Untuk mengganti kode pesanan yang disimpan, batalkan dan buat pesanan baru dengan referensi berbeda. Pembatalan mengeluarkan transaksi dari hitungan kuota kupon. Jika komisi sudah dikonversi, saldo affiliate bisa menjadi minus. Komisi berikutnya menutup selisih. Penukaran baru ditahan selama masih minus. Periksa juga pengajuan hadiah yang sudah menunggu sebelum memprosesnya.
+
+## Saldo dan hadiah
+
+Di halaman **Member**, buka **Tukar jadi poin**, masukkan jumlah poin dan password. Pada kurs awal, saldo Rp5.700 bisa ditukar menjadi 5 poin dan menyisakan Rp700. Saldo affiliate tidak dapat dicairkan tunai. Admin dapat mengganti kurs untuk penukaran berikutnya di **Poin & hadiah**.
+
+Pada database kosong, contoh pulsa Rp5.000 bernilai **8 poin** dan belum aktif. Periksa biaya dan kuota sebelum mengaktifkan hadiah. Jika hadiah sudah ada, nilainya dipertahankan. Edit secara manual untuk mengubahnya. Poin ditahan ketika member mengajukan penukaran. Admin memproses pulsa, token dan hadiah secara manual. Tulis bukti di kolom privat saat menyelesaikan permintaan. Jika ditolak, poin kembali.
+
+**Data lama** · Cek saldo, riwayat dan biaya hadiah di salinan database terlebih dahulu. Poin belanja versi sebelumnya tetap tercatat. Jangan langsung mengaktifkan hadiah murah untuk saldo lama tanpa memeriksa jumlah poin yang beredar. Saldo rupiah lama terpisah dari saldo affiliate baru. Fitur **Member → Poin** untuk koreksi dan konversi saldo lama hanya dipakai setelah rekonsiliasi. Saldo lama tidak ditukar otomatis. Konversi saldo lama hanya sekali per akun. Pesanan versi lama tidak mendapat tambahan komisi baru secara retroaktif.
 
 ## Pasang pada repo lama
 
@@ -31,22 +77,13 @@ npm run build
 - Pertahankan `SITE_URL`, `CORS_ORIGINS` dan variabel penyimpanan foto R2/S3 dari backend lama. Batasi origin pada alamat toko yang dipakai.
 - `REACT_APP_BACKEND_URL` ada di pengaturan frontend. Jika backend terpisah, gunakan URL dasarnya tanpa akhiran `/api`. Jika memakai domain yang sama, arahkan `/api` ke backend. Gunakan HTTPS di hosting.
 
-## Pengaturan pertama
+## Pemeriksaan teknis
 
-- Di **Admin → Poin & hadiah**, tinjau tarif. Nilai awal Rp1.000 per poin. Sesuaikan kuota dan biaya hadiah dengan margin barang. Dua contoh, pulsa Rp5.000 seharga 1.000 poin dan token listrik Rp20.000 seharga 4.000 poin, tersembunyi sampai admin mengaktifkan **Tampilkan ke member**. Tambahkan hadiah lain sendiri. Foto panduan memakai data simulasi.
-- Ubah tarif kapan pun diperlukan. Pesanan mengingat tarif ketika dicatat. Sisa belanja disimpan menurut tarif sehingga tidak mengubah poin yang telah dihasilkan. Misalnya dua belanja Rp600 dan Rp400 pada tarif awal menghasilkan satu poin. Tidak ada kedaluwarsa otomatis.
-- Di **Akun khusus kasir**, isi username dan password tersendiri. Satu akun kasir terbatas bisa masuk dari `/admin/login` untuk cari member dan catat penjualan fisik. Area ini membutuhkan internet. Gunakan admin untuk pesanan online, perubahan status dan penukaran.
-- Di **Member → Tambah Member**, buat username, nama dan password. Kode diskon opsional. Kupon lama tetap menjadi diskon. Transaksi baru menghasilkan poin untuk username pembeli, tanpa komisi rupiah bagi pemilik kupon.
-- Buka **Member → Poin**. Cocokkan saldo lama per akun dengan data asli. Saldo lama dihitung dari komisi pesanan selesai ditambah koreksi dan dikurangi pencairan. Catatan pencairan tersedia dalam arsip. Jika saldo positif, pilih **Konversi seluruh saldo lama**, tentukan jumlah poin yang disepakati dan tulis alasan. Konfirmasi hanya setelah nilainya cocok. Tidak ada konversi otomatis. Satu akun dapat dikonversi sekali. Gunakan koreksi beralasan jika perlu menyesuaikan poin sesudahnya. Saldo negatif harus ditinjau terpisah.
-- Riwayat pesanan berkomisi lama dilindungi. Periksa pesanan lama yang masih berjalan dan isi username pembeli yang benar sebelum menyelesaikannya. Hentikan pemakaian fitur pencairan rupiah lama. Jangan kembali menjalankan aplikasi lama setelah ada konversi atau penukaran tanpa rekonsiliasi untuk mencegah pembayaran ulang.
-
-## Prosedur harian
-
-- **Di toko** masukkan username dan total yang benar-benar dibayar. Untuk sistem kasir yang sudah punya nomor nota, gunakan nomor unik di kolom opsional, misalnya K1-20261226-007. Tanpa nota, server menyediakan kode otomatis. Klik dua kali atau kirim ulang permintaan yang sama tidak menggandakan catatan. Jika halaman ditutup saat koneksi putus, cek riwayat dulu sebelum membuat transaksi baru. Transaksi baru tanpa nomor nota yang sama tidak bisa otomatis dikenali sebagai duplikat.
-- **Online** pembeli yang login mendapat isian username otomatis di keranjang. Pesan dari keranjang berisi referensi WA. Tempel pesan lengkap ke **Pesanan → Tambah Pesanan** atau isi manual. Cek nama, barang, username dan nilai bersih tanpa ongkir. Simpan dan tandai **Selesai** sesudah lunas dan selesai. Pengambilan di kios cukup memakai catatan pesanan tersebut. Klik WhatsApp saja tidak memberi poin. Tidak ada penerimaan pesan otomatis dari WhatsApp.
-- **Penukaran** member memilih hadiah di `/member`, memasukkan tujuan bila perlu dan mengonfirmasi password sendiri. Poin dan kuota langsung ditahan. Di **Poin & hadiah** tekan **Proses** dan cek tujuan. Lakukan pengisian manual di penyedia yang biasa dipakai atau serahkan barang. Masukkan bukti pengisian atau token PLN ke kolom pesan privat sebelum menandai **Selesai**. Jangan masukkan token ke catatan pesanan publik. Bila pengiriman dipastikan gagal, tolak dengan alasan untuk mengembalikan poin dan kuota. Jika status dari penyedia belum pasti, tunggu konfirmasi sebelum mengulang.
-- **Retur** cari transaksi di Pesanan dan pilih Dibatalkan. Untuk retur sebagian edit total bersih. Poin dihitung ulang. Jika saldo akan negatif, pembaruan ditolak. Periksa penukaran aktif dan sepakati koreksi sebelum melanjutkan. Jangan menolak hadiah yang sudah benar-benar diserahkan.
-- **Batas fungsi** kasir ini mencatat nilai struk untuk poin tanpa memotong inventaris produk, mencetak struk, mengelola pembayaran atau membeli pulsa otomatis. Kuota hadiah berdiri sendiri. Untuk mengubah jumlah hadiah yang dapat ditukar, edit kuota totalnya, yang mencakup permintaan aktif dan yang sudah selesai.
+- Perbarui backend dan frontend pada rilis yang sama. Perubahan menyertakan `backend/pricing.py». Salinan ini belum dipasang ke hosting dan tidak berisi data produksi.
+- Periksa duplikasi kode sebelum menjalankan layanan. Indeks unik pada `coupons.code» dibutuhkan. Dokumen produk yang belum punya `no_code_discount» dianggap tidak dicentang. Tidak perlu mengubah data produk secara massal.
+- Endpoint validasi memakai rincian ID barang, varian dan kuantitas. Server menghitung harga berdasarkan katalog. Total yang diketik di pesan WhatsApp tidak dijadikan dasar komisi. Harga harus rupiah utuh. Klien lama yang hanya mengirim subtotal perlu diperbarui.
+- Draft keranjang disimpan di `order_drafts» dan dijadwalkan terhapus sesudah tujuh hari. Isinya terbatas pada rincian harga, barang, kode, referensi serta ID pemilik kode bila ada. Nama dan alamat pengiriman tidak disimpan dalam draft.
+- Kasir belum terhubung ke mesin pembayaran, printer atau stok otomatis. Gunakan akun kasir tersendiri. APK bawaan tidak dibangun ulang.
 
 ## Verifikasi sebelum rilis
 

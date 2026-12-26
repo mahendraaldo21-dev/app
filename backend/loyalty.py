@@ -1,4 +1,4 @@
-"""Loyalty for Lawanglimo. Orders are the source of earned points.
+"""Loyalty for Lawanglimo. Only historical purchases grant direct points.
 Each grant, reservation, refund or conversion changes just one document.
 """
 
@@ -59,12 +59,21 @@ class PointEntry(BaseModel):
     expected_rupiah: Optional[float] = None
 
 
+if __package__:
+    from .pricing import Line
+else:
+    from pricing import Line
+
+
 class StoreSale(BaseModel):
+    model_config = {"extra": "forbid"}
+    items: list[Line] = Field(default_factory=list, max_length=200)
+    coupon_code: str = Field(default="", max_length=100)
     request_id: uuid.UUID
-    member_username: str = Field(min_length=3, max_length=30)
-    total: int = Field(ge=1, le=1000000000, strict=True)
+    member_username: str = Field(default="", max_length=30)
+    total: int = Field(ge=0, le=10000000000, strict=True)
     receipt: str = Field(default="", max_length=60)
-    step: int = Field(ge=1, strict=True)
+    step: Optional[int] = None
 
 
 class CounterAccount(BaseModel):
@@ -90,19 +99,20 @@ class Points:
         await self.db.orders.create_index("request_id", unique=True, sparse=True)
         await self.db.orders.create_index([("member_pk", 1), ("created_at", 1)])
         await self.db.orders.create_index("commission_member_id", sparse=True)
+        await self.db.orders.create_index([("affiliate_member_id", 1), ("created_at", -1)])
         await self.db.member_ledger.create_index("member_id")
         await self.db.point_entries.create_index("member_pk")
         await self.db.redemptions.create_index([("member_pk", 1), ("created_at", -1)])
         await self.db.redemptions.create_index([("reward_id", 1), ("status", 1)])
         await self.db.redemptions.create_index("id", unique=True)
         await self.db.settings.update_one(
-            {"_id": "loyalty-rate"}, {"$setOnInsert": {"step": 1000}}, upsert=True
+            {"_id": "affiliate-rate"}, {"$setOnInsert": {"step": 1000}}, upsert=True
         )
 
         # No promises to customers until the owner explicitly activates the examples.
         for kind, name, cost, text in (
-            ("pulsa", "Pulsa Rp5.000", 1000, "Isi ulang ke nomor HP pilihanmu."),
-            ("pln", "Token listrik Rp20.000", 4000, "Token dikirim ke riwayat penukaran."),
+            ("pulsa", "Pulsa Rp5.000", 8, "Isi ulang ke nomor HP pilihanmu."),
+            ("pln", "Token listrik Rp20.000", 32, "Token dikirim ke riwayat penukaran."),
         ):
             rid = "sample-" + kind
             await self.db.rewards.update_one(
@@ -149,7 +159,7 @@ class Points:
             await locks.delete_one({"_id": "checkout", "owner": token})
 
     async def rate(self):
-        return (await self.db.settings.find_one({"_id": "loyalty-rate"}))["step"]
+        return (await self.db.settings.find_one({"_id": "affiliate-rate"}))["step"]
 
     async def buyer(self, username):
         m = await self.db.members.find_one({"member_id": username.lower().strip()}, {"_id": 0})
@@ -184,14 +194,15 @@ class Points:
                 if o.get("member_pk") != mid:
                     continue
             status = o["status"]
-            unit = o["points_step"]
+            unit = o.get("points_step")
             total = int(o["total"])
             gain = 0
             if status == "Selesai":
                 done += 1
-                gain = (spend[unit] % unit + total) // unit
-                spend[unit] += total
-                earned += gain
+                if unit:
+                    gain = (spend[unit] % unit + total) // unit
+                    spend[unit] += total
+                    earned += gain
             elif status == "Dibatalkan":
                 cancelled += 1
             else:
@@ -202,7 +213,7 @@ class Points:
                     "status": status,
                     "total": total,
                     "points": gain,
-                    "channel": o["channel"],
+                    "channel": o.get("channel", "online"),
                 }
             )
         entries = (
@@ -219,7 +230,25 @@ class Points:
         )
         held = sum(r["cost"] for r in redemptions if r["status"] in ("Menunggu", "Diproses"))
         used = sum(r["cost"] for r in redemptions if r["status"] == "Selesai")
+        # No order IDs or buyer identities are exposed to the referrer.
+        affiliate, gross, waiting = [], 0, 0
+        async for sale in self.db.orders.find(
+            {"affiliate_member_id": mid},
+            {"pricing.commission": 1, "status": 1, "created_at": 1, "channel": 1}
+        ).sort("created_at", -1):
+            commission = sale["pricing"]["commission"]
+            if sale["status"] == "Selesai":
+                gross += commission
+            elif sale["status"] != "Dibatalkan":
+                waiting += commission
+            if len(affiliate) < 200:
+                affiliate.append({"date": sale["created_at"], "status": sale["status"],
+                                  "amount": commission if sale["status"] != "Dibatalkan" else 0,
+                                  "channel": sale["channel"]})
+        converted = sum(e["rupiah"] for e in entries if e["kind"] == "affiliate")
         stats = {
+            "affiliate_balance": gross - converted, "affiliate_pending": waiting,
+            "affiliate_earned": gross, "affiliate_converted": converted,
             "balance": earned + extra - held - used,
             "earned": earned,
             "adjustments": extra,
@@ -238,10 +267,35 @@ class Points:
                     record.pop(key, None)
         return {
             "stats": stats,
+            "affiliate": affiliate,
             "orders": orders[-200:][::-1],
             "ledger": entries[:200],
             "redemptions": redemptions[:200],
         }
+
+    async def convert(self, member, body):
+        mid = member["id"]
+        key = "affiliate:" + mid + ":" + str(body.request_id)
+        async with self.serial():
+            live = await self.buyer(member["member_id"])
+            if live["id"] != mid or live["password_hash"] != member["password_hash"]:
+                refuse("Sesi berubah, silakan masuk lagi.", 401)
+            old = await self.db.point_entries.find_one({"_id": key})
+            if old:
+                if old["amount"] != body.amount or old["step"] != body.step:
+                    refuse("Nomor konversi sudah terpakai.", 409)
+                return {"ok": True}
+            stats = (await self.overview(mid))["stats"]
+            value = body.amount * stats["step"]
+            if body.step != stats["step"] or value > stats["affiliate_balance"]:
+                refuse("Saldo tidak cukup atau kurs berubah. Perbarui halaman.", 409)
+            # One append gives points and consumes rupiah in the same atomic write.
+            await self.db.point_entries.insert_one({
+                "_id": key, "kind": "affiliate", "member_pk": mid, "amount": body.amount,
+                "step": body.step, "rupiah": value, "request_id": str(body.request_id),
+                "created_at": now(), "note": "Konversi saldo affiliate Rp" + f"{value:,}".replace(",", ".")
+            })
+            return {"ok": True}
 
     async def edit_check(self, old, new):
         if old.get("commission_member_id") and any(
@@ -355,6 +409,8 @@ class Points:
             if r["kind"] == "barang":
                 target = ""
             stats = (await self.overview(mid))["stats"]
+            if stats["affiliate_balance"] < 0:
+                refuse("Ada selisih saldo dari retur. Tunggu saldo affiliate kembali cukup.", 409)
             if stats["balance"] < r["cost"]:
                 refuse("Poin tersedia belum cukup.", 409)
             stamp = now()

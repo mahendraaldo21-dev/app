@@ -110,6 +110,23 @@ export default function AdminPage() {
 function ProductsTab() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [query,setQuery] = useState("");
+  const [blockedOnly,setBlockedOnly] = useState(false);
+  const [savingIds,setSavingIds] = useState({});
+  const displayed = products.filter(p => (!blockedOnly || p.no_code_discount) &&
+    [p.name,p.category].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const changeEligibility = async (p, excluded) => {
+    setSavingIds(ids=>({...ids,[p.id]:true}));
+    try {
+      const {data} = await api.patch(`/products/${p.id}/code-eligibility`, {no_code_discount:excluded});
+      setProducts(prev=>prev.map(x=>x.id===p.id ? {...x, ...data} : x));
+      toast.success(p.name + (excluded ? " · Kode tidak berlaku" : " · Kode bisa dipakai"));
+    } catch {
+      toast.error("Pengaturan belum terkonfirmasi. Muat ulang untuk memeriksa produk.");
+    } finally {
+      setSavingIds(ids=>({...ids,[p.id]:false}));
+    }
+  };
   const [openForm, setOpenForm] = useState(false);
   const [editing, setEditing] = useState(null);
 
@@ -150,7 +167,7 @@ function ProductsTab() {
             <DialogHeader>
               <DialogTitle>{editing ? "Edit Produk" : "Tambah Produk"}</DialogTitle>
               <DialogDescription>
-                Isi detail barang. Untuk diskon, buat kode kupon universal di tab "Kupon".
+                Atur harga promo dan izin penggunaan kode secara terpisah.
               </DialogDescription>
             </DialogHeader>
             <ProductFormV2
@@ -162,7 +179,16 @@ function ProductsTab() {
         </Dialog>
       </div>
 
-      <div className="mt-5 overflow-x-auto">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Input className="sm:max-w-sm rounded-full" aria-label="Cari nama atau kategori" data-testid="filter-product-name"
+          value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cari nama atau kategori barang" />
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={blockedOnly} onChange={e=>setBlockedOnly(e.target.checked)}
+            className="h-4 w-4 accent-blue-900" /> Hanya yang tidak bisa didiskon pakai kode
+        </label>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">Centang di bawah nama produk untuk mematikan kupon dan komisi affiliate. Perubahan langsung tersimpan. Harga promo tetap berlaku.</p>
+      <div className="mt-4 overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -176,10 +202,10 @@ function ProductsTab() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {products.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Belum ada produk.</TableCell></TableRow>
+            {displayed.length === 0 && (
+              <TableRow><TableCell colSpan={7} className="text-center py-10 text-muted-foreground">Tidak ada produk yang cocok.</TableCell></TableRow>
             )}
-            {products.map((p) => (
+            {displayed.map((p) => (
               <TableRow key={p.id} data-testid={`admin-product-row-${p.id}`}>
                 <TableCell>
                   <div className="w-12 h-12 rounded-lg bg-muted overflow-hidden">
@@ -196,6 +222,12 @@ function ProductsTab() {
                       </span>
                     )}
                   </div>
+                  <label className="mt-1 inline-flex items-center gap-2 cursor-pointer text-xs font-normal text-muted-foreground min-w-[175px] py-1">
+                    <input type="checkbox" checked={!!p.no_code_discount}
+                      data-testid={`block-code-${p.id}`} disabled={!!savingIds[p.id]}
+                      onChange={e=>changeEligibility(p,e.target.checked)} className="h-4 w-4 shrink-0 accent-blue-900" />
+                    <span className={p.no_code_discount ? "text-gold-ink font-medium" : ""}>Tidak bisa didiskon pakai kode</span>
+                  </label>
                 </TableCell>
                 <TableCell>{p.category || "-"}</TableCell>
                 <TableCell>{formatRupiah(p.price)}</TableCell>
@@ -218,7 +250,7 @@ function ProductsTab() {
                     <Pin className={`h-4 w-4 ${p.is_pinned ? "fill-current" : ""}`} />
                   </Button>
                   <Button
-                    data-testid={`edit-product-${p.id}`}
+                    disabled={!!savingIds[p.id]} data-testid={`edit-product-${p.id}`}
                     size="sm" variant="ghost"
                     onClick={() => { setEditing(p); setOpenForm(true); }}
                   >
@@ -574,7 +606,7 @@ function CouponsTab() {
         <h2 className="font-heading text-xl font-semibold">Kupon Diskon</h2>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Kupon berlaku <strong>universal</strong> untuk seluruh isi keranjang.
+        Kupon berlaku untuk produk yang bisa didiskon pakai kode.
         Pembeli memasukkan kode di halaman keranjang.
       </p>
 

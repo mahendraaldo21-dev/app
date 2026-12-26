@@ -1,3 +1,4 @@
+import CodeNotice from "@/components/CodeNotice";
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
@@ -397,6 +398,7 @@ export default function ProductDetailPage() {
           <h1 className="mt-2 font-heading text-[26px] sm:text-[32px] font-medium tracking-[-0.02em] leading-[1.18] text-foreground">
             {product.name}
           </h1>
+          <CodeNotice product={product} />
 
           {reviewCount > 0 && (
             <a

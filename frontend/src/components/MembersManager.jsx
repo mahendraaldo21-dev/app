@@ -25,9 +25,6 @@ function errText(err, fallback) {
 export function buildMemberPayload(form, isEdit) {
   const base = {
     name: form.name.trim(),
-    discount_percent: parseFloat(form.discount_percent) || 0,
-    max_discount: parseFloat(form.max_discount) || 0,
-    min_purchase: parseFloat(form.min_purchase) || 0,
   };
   if (isEdit) {
     if (form.password) base.new_password = form.password;
@@ -58,7 +55,7 @@ export function MembersView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-brand-ink" />
-          <h2 className="font-heading text-xl font-semibold">Member dan poin</h2>
+          <h2 className="font-heading text-xl font-semibold">Member dan affiliate</h2>
         </div>
         <Button
           data-testid="add-member-btn"
@@ -69,7 +66,8 @@ export function MembersView({
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-        Gunakan username saat mencatat belanja. Kelola hadiah dan tarif di tab Poin &amp; hadiah.
+        Member bisa memilih kode sendiri saat masuk. Kode memberi diskon 5% tanpa batas potongan dan
+        komisi 2% untuk produk yang memenuhi syarat.
       </p>
 
       <Input
@@ -115,12 +113,16 @@ export function MembersView({
                     <div className="text-xs text-muted-foreground">ID: {m.member_id}</div>
                   </TableCell>
                   <TableCell>
-                    <code className="font-mono font-semibold">{m.referral_code}</code>
+                    <code className="font-mono font-semibold">
+                      {m.coupon.can_choose ? "Belum dibuat" : m.referral_code}
+                    </code>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     {m.coupon.discount_percent ? describeCoupon(m.coupon) : "—"}
                     {min > 0 ? (
-                      <div className="text-xs text-muted-foreground">min. belanja {formatRupiah(min)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        min. belanja {formatRupiah(min)}
+                      </div>
                     ) : null}
                   </TableCell>
 
@@ -131,6 +133,7 @@ export function MembersView({
                     <div className="font-medium" data-testid={`member-balance-${m.id}`}>
                       {pointsText(m.stats.balance)}
                     </div>
+                    <div className="text-xs text-brand-ink">Affiliate · {formatRupiah(m.stats.affiliate_balance)}</div>
                     {m.stats.legacy_rupiah !== 0 && (
                       <div className="text-xs text-gold-ink">
                         Saldo lama {formatRupiah(m.stats.legacy_rupiah)}
@@ -198,15 +201,11 @@ export function MembersView({
 // ===== Formulir tambah / edit =====
 export function MemberForm({ initial, onDone }) {
   const isEdit = !!initial;
-  const coupon = (initial && initial.coupon) || {};
   const [form, setForm] = useState({
     member_id: initial ? initial.member_id : "",
     name: initial ? initial.name : "",
     password: "",
-    referral_code: initial ? initial.referral_code : "",
-    discount_percent: coupon.discount_percent ?? "",
-    max_discount: coupon.max_discount > 0 ? coupon.max_discount : "",
-    min_purchase: coupon.min_purchase > 0 ? coupon.min_purchase : "",
+    referral_code: initial && !initial.coupon?.can_choose ? initial.referral_code : "",
   });
   const [saving, setSaving] = useState(false);
   const change = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -271,67 +270,30 @@ export function MemberForm({ initial, onDone }) {
           />
         </div>
         <div>
-          <Label>Kode kupon (opsional)</Label>
+          <Label>Kode affiliate (opsional)</Label>
           <Input
             data-testid="form-member-code"
             value={form.referral_code}
             onChange={(e) => change("referral_code", e.target.value.toUpperCase())}
-            placeholder="Otomatis"
+            placeholder="Dipilih sendiri oleh member"
             disabled={isEdit}
             className="mt-1"
           />
         </div>
         {isEdit ? (
           <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">
-            Username dan kode kupon tidak bisa diubah. Mengisi reset password akan mengeluarkan member dari
-            sesi login yang sedang aktif.
+            Username dan kode aktif tidak bisa diubah di sini. Mengisi reset password akan mengeluarkan
+            member dari sesi login yang sedang aktif.
           </p>
         ) : null}
       </div>
 
-      <div>
-        <div className="text-xs uppercase tracking-widest text-muted-foreground">
-          Diskon opsional untuk pembeli
-        </div>
-        <div className="mt-2 grid grid-cols-3 gap-3">
-          <div>
-            <Label>Persen (%)</Label>
-            <Input
-              data-testid="form-member-discount"
-              type="number"
-              min={coupon.discount_percent ? 0.01 : 0}
-              max="100"
-              step="any"
-              value={form.discount_percent}
-              onChange={(e) => change("discount_percent", e.target.value)}
-              placeholder="0"
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label>Maks. potongan (Rp)</Label>
-            <Input
-              data-testid="form-member-maxdiscount"
-              type="number"
-              min="0"
-              value={form.max_discount}
-              onChange={(e) => change("max_discount", e.target.value)}
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label>Min. belanja (Rp)</Label>
-            <Input
-              data-testid="form-member-minpurchase"
-              type="number"
-              min="0"
-              value={form.min_purchase}
-              onChange={(e) => change("min_purchase", e.target.value)}
-              className="mt-1"
-            />
-          </div>
-        </div>
-      </div>
+      <p className="text-sm bg-accent p-3 rounded-lg">
+        Diskon 5% tanpa batas dan komisi 2% setelah diskon.{" "}
+        {isEdit
+          ? "Untuk menggunakan kode, akun harus aktif."
+          : "Kosongkan kode agar member memilih sendiri di halaman Member."}
+      </p>
 
       <DialogFooter>
         <Button
@@ -407,6 +369,10 @@ function BalanceDialogBody({ memberPk, onChanged }) {
       <div className="rounded-xl p-4 bg-accent">
         <p className="text-lg font-semibold">{pointsText(stats.balance)} tersedia</p>
         <p>
+          Saldo affiliate {formatRupiah(stats.affiliate_balance)} · Menunggu{" "}
+          {formatRupiah(stats.affiliate_pending)}
+        </p>
+        <p>
           {pointsText(stats.held)} ditahan · {pointsText(stats.spent)} sudah ditukar
         </p>
       </div>
@@ -466,8 +432,8 @@ function BalanceDialogBody({ memberPk, onChanged }) {
           </summary>
           {detail.legacy_ledger.map((e, i) => (
             <div className="py-2 border-t break-words" key={i}>
-              {e.created_at ? dateText(e.created_at) : ""} · {e.kind === "payout" ? "Pencairan" : "Koreksi"}{" "}
-              · {formatRupiah(e.amount)}
+              {e.created_at ? dateText(e.created_at) : ""} ·{" "}
+              {e.kind === "payout" ? "Pencairan" : "Koreksi"} · {formatRupiah(e.amount)}
               <br />
               {e.note}
             </div>
@@ -573,7 +539,7 @@ export default function MembersManager() {
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Member" : "Tambah Member"}</DialogTitle>
             <DialogDescription>
-              Cukup isi username, nama, dan password. Isi diskon hanya jika ingin menyediakan kupon.
+              Isi username, nama dan password. Kode affiliate bisa dibuat oleh member.
             </DialogDescription>
           </DialogHeader>
           <MemberForm
@@ -597,7 +563,9 @@ export default function MembersManager() {
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Saldo {balanceOf ? balanceOf.name : ""}</DialogTitle>
-            <DialogDescription>Riwayat belanja, koreksi poin, dan konversi saldo lama.</DialogDescription>
+            <DialogDescription>
+              Riwayat belanja, koreksi poin, dan konversi saldo lama.
+            </DialogDescription>
           </DialogHeader>
           {balanceOf ? (
             <BalanceDialogBody key={balanceOf.id} memberPk={balanceOf.id} onChanged={load} />

@@ -1,3 +1,4 @@
+import CodeNotice from "@/components/CodeNotice";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./CommercePages.css";
 import { Link, useNavigate } from "react-router-dom";
@@ -422,6 +423,7 @@ function ProductCard({ product, onAdd, onBuy, onZoom }) {
           )}
         </div>
 
+        <CodeNotice product={product} />
         <div className="catalog-card-actions">
           <Button
             data-testid={`add-cart-btn-${product.id}`}
@@ -490,7 +492,7 @@ function VariantPickerDialog({ state, onClose, onConfirm }) {
             Pilih {label.toLowerCase()} sebelum {action === "buy" ? "membeli" : "menambahkan ke keranjang"}
           </DialogDescription>
         </DialogHeader>
-
+        <CodeNotice product={product} />
         <div className="mt-2">
           <div className="text-[13px] font-medium text-muted-foreground mb-3">{label}</div>
           <div className="flex flex-wrap gap-2">

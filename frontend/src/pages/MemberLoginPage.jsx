@@ -49,7 +49,7 @@ export default function MemberLoginPage() {
         Masuk sebagai member
       </h1>
       <p className="mt-3 leading-relaxed text-muted-foreground">
-        Cek poin belanja di toko dan online, lalu pilih hadiahmu.
+        Buat kode affiliate, tukar saldo jadi poin dan pilih hadiahmu.
       </p>
 
       <form

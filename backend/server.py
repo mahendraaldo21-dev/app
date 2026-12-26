@@ -23,8 +23,10 @@ from datetime import datetime, timezone, timedelta
 from pymongo.errors import DuplicateKeyError
 if __package__:
     from . import loyalty as lp
+    from . import pricing as pr
 else:
     import loyalty as lp
+    import pricing as pr
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -144,9 +146,15 @@ class ProductIn(BaseModel):
     image_url: str = ""
     image_url_2: str = ""
     is_pinned: bool = False
+    no_code_discount: bool = Field(default=False, strict=True)
     stock: int = 0
     variant_label: str = ""
     variants: List[ProductVariant] = []
+
+class CodeEligibility(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    no_code_discount: bool = Field(strict=True)
+
 
 class ProductPinUpdate(BaseModel):
     is_pinned: Optional[bool] = None
@@ -179,10 +187,6 @@ class SlidesIn(BaseModel):
 class MapsIn(BaseModel):
     embed_url: str
     link_url: str = ""
-
-class DiscountCheckRequest(BaseModel):
-    code: str
-    subtotal: Optional[float] = None
 
 class PublicReviewIn(BaseModel):
     product_id: str
@@ -250,6 +254,8 @@ def clean_doc(doc):
 @app.on_event("startup")
 async def startup():
     await points.init()
+    await db.coupons.create_index("code", unique=True)
+    await db.order_drafts.create_index("expires", expireAfterSeconds=0)
     # Seed admin
     admin = await db.admins.find_one({})
     if not admin:
@@ -447,6 +453,10 @@ async def download(path: str):
 
 # ============ Products ============
 def check_product_prices(payload: ProductIn):
+    if any(not (0 <= v.price <= 10_000_000_000) or not v.price.is_integer() for v in [payload, *payload.variants]):
+        raise HTTPException(400, "Masukkan harga jual dalam rupiah utuh.")
+    if len({v.name for v in payload.variants}) != len(payload.variants):
+        raise HTTPException(400, "Nama varian harus berbeda.")
     # Harga asli opsional. Kalau diisi, harus lebih besar dari harga jual supaya coretannya masuk akal.
     if payload.original_price < 0:
         raise HTTPException(status_code=400, detail="Harga asli tidak boleh negatif")
@@ -519,11 +529,22 @@ async def create_product(payload: ProductIn, admin = Depends(get_current_admin))
 async def update_product(product_id: str, payload: ProductIn, admin = Depends(get_current_admin)):
     check_product_prices(payload)
     update = payload.model_dump()
+    if "no_code_discount" not in payload.model_fields_set:
+        update.pop("no_code_discount")
     res = await db.products.update_one({"id": product_id}, {"$set": update})
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Produk tidak ditemukan")
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     return doc
+
+@api_router.patch("/products/{product_id}/code-eligibility")
+async def update_eligibility(product_id: str, body: CodeEligibility, admin=Depends(get_current_admin)):
+    # This shortcut must never overwrite prices, variants or unrelated product edits.
+    result = await db.products.update_one({"id": product_id}, {"$set": body.model_dump()})
+    if not result.matched_count:
+        raise HTTPException(404, "Produk tidak ditemukan.")
+    return body.model_dump()
+
 
 @api_router.patch("/products/{product_id}/pin")
 async def toggle_product_pin(
@@ -655,10 +676,7 @@ def coupon_public(coupon: dict) -> dict:
 def rupiah_text(n) -> str:
     return "Rp " + f"{int(n):,}".replace(",", ".")
 
-@api_router.post("/discounts/validate")
-async def validate_discount(req: DiscountCheckRequest, request: Request):
-    check_rate_limit("coupon", client_ip(request), 30, 600)
-    code = req.code.strip().upper()
+async def resolve_coupon(code):
     if not code:
         raise HTTPException(status_code=400, detail="Kode kupon kosong")
     coupon = await db.coupons.find_one({"code": code}, {"_id": 0})
@@ -666,6 +684,13 @@ async def validate_discount(req: DiscountCheckRequest, request: Request):
         raise HTTPException(status_code=404, detail="Kode kupon tidak valid")
     if coupon.get("active", True) is False:
         raise HTTPException(status_code=400, detail="Kupon ini sedang tidak aktif")
+    owner = coupon.get("member_id")
+    if owner:
+        member = await db.members.find_one({"id": owner, "referral_code": code})
+        if not member or not member.get("active", True):
+            raise HTTPException(400, "Kode affiliate tidak aktif.")
+        # A member code always uses the programme rate. Store coupons keep their own rules.
+        coupon = {**coupon, "discount_percent": pr.MEMBER_DISCOUNT, "max_discount": 0}
     expires = coupon.get("expires_at") or ""
     if expires and today_wib() > expires:
         raise HTTPException(status_code=400, detail="Kupon ini sudah kedaluwarsa")
@@ -678,13 +703,56 @@ async def validate_discount(req: DiscountCheckRequest, request: Request):
             else "Kuota kupon ini sudah habis"
         )
         raise HTTPException(status_code=400, detail=detail)
-    minimum = float(coupon.get("min_purchase") or 0)
-    if req.subtotal is not None and minimum > 0 and req.subtotal < minimum:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Belanja minimal {rupiah_text(minimum)} untuk memakai kupon ini",
-        )
-    return coupon_public(coupon)
+    return {**coupon_public(coupon), "kind": "affiliate" if owner else "store",
+            "commission_percent": pr.COMMISSION if owner else 0}, owner
+
+
+async def price_cart(items, code):
+    lines = await pr.catalogue_lines(db, items)
+    rule, owner = await resolve_coupon(code) if code else (None, None)
+    return pr.calculate(lines, rule), owner
+
+
+@api_router.post("/discounts/validate")
+async def validate_discount(req: pr.Cart, request: Request):
+    check_rate_limit("coupon", client_ip(request), 60, 600)
+    code = req.code.strip().upper()
+    if not code:
+        raise HTTPException(400, "Masukkan satu kode kupon atau affiliate.")
+    quote, _ = await price_cart(req.items, code)
+    return {**quote["rule"], **quote}
+
+
+@api_router.post("/checkout/prepare")
+async def prepare_checkout(req: pr.Draft, request: Request):
+    check_rate_limit("prepare", client_ip(request), 60, 600)
+    code = req.code.strip().upper()
+    quote, owner = await price_cart(req.items, code)
+    # Only basket details. No name, address, contact, password or reservation of quota.
+    doc = {"_id": req.reference, "quote": quote, "owner": owner,
+           "expires": datetime.now(timezone.utc) + timedelta(days=7)}
+    try:
+        await db.order_drafts.insert_one(doc)
+    except DuplicateKeyError:
+        old = await db.order_drafts.find_one({"_id": req.reference})
+        if not old or old["quote"] != quote or old["owner"] != owner:
+            raise HTTPException(409, "Keranjang berubah. Cek ulang rincian lalu tekan Pesan lagi.")
+    return quote
+
+
+@api_router.get("/admin/checkout/{reference}")
+async def fetch_checkout(reference: str, admin=Depends(get_current_admin)):
+    draft = await db.order_drafts.find_one({"_id": reference, "expires": {"$gt": datetime.now(timezone.utc)}})
+    if not draft:
+        raise HTTPException(404, "Referensi tidak ditemukan atau sudah lewat 7 hari. Periksa barang secara manual.")
+    return draft["quote"]
+
+
+@api_router.post("/staff/quote")
+async def staff_quote(body: pr.Cart, staff=Depends(get_staff)):
+    quote, _ = await price_cart(body.items, body.code.strip().upper())
+    return quote
+
 
 # ============ Coupons (admin) ============
 def check_coupon_fields(percent, max_discount, min_purchase, usage_limit, expires_at):
@@ -704,7 +772,7 @@ def check_coupon_fields(percent, max_discount, min_purchase, usage_limit, expire
 
 @api_router.get("/coupons")
 async def list_coupons(admin = Depends(get_current_admin)):
-    coupons = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    coupons = await db.coupons.find({"member_id": {"$in": [None, ""]}}, {"_id": 0}).sort("created_at", -1).to_list(500)
     for c in coupons:
         c["used_count"] = await coupon_used_count(c["code"], reset_daily=bool(c.get("reset_daily", False)))
     return coupons
@@ -720,8 +788,8 @@ async def create_coupon(payload: CouponIn, admin = Depends(get_current_admin)):
         payload.usage_limit, expires_at,
     )
     exists = await db.coupons.find_one({"code": code})
-    if exists:
-        raise HTTPException(status_code=400, detail="Kode kupon sudah ada")
+    if exists or await db.members.find_one({"referral_code": code}):
+        raise HTTPException(400, "Kode sudah dipakai oleh kupon atau member.")
     doc = {
         "id": str(uuid.uuid4()),
         "code": code,
@@ -734,7 +802,10 @@ async def create_coupon(payload: CouponIn, admin = Depends(get_current_admin)):
         "active": bool(payload.active),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    await db.coupons.insert_one(doc)
+    try:
+        await db.coupons.insert_one(doc)
+    except DuplicateKeyError:
+        raise HTTPException(409, "Kode sudah dipakai.")
     doc.pop("_id", None)
     doc["used_count"] = 0
     return doc
@@ -744,6 +815,9 @@ async def update_coupon(coupon_id: str, payload: CouponUpdate, admin = Depends(g
     coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
     if not coupon:
         raise HTTPException(status_code=404, detail="Kupon tidak ditemukan")
+
+    if coupon.get("member_id"):
+        raise HTTPException(400, "Kelola kode affiliate melalui tab Member.")
 
     def pick(new, key, default):
         return new if new is not None else coupon.get(key, default)
@@ -785,6 +859,8 @@ ORDER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 class OrderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[pr.Line] = Field(default_factory=list, max_length=200)
     customer_name: str
     items_summary: str
     total: int = Field(default=0, ge=0, le=10000000000)
@@ -798,6 +874,11 @@ class OrderIn(BaseModel):
 
 
 class OrderUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Accepted from the existing shared form. Neither identifier can be changed here.
+    receipt: Optional[str] = None
+    request_id: Optional[uuid.UUID] = None
+    items: Optional[list[pr.Line]] = Field(default=None, max_length=200)
     customer_name: Optional[str] = None
     items_summary: Optional[str] = None
     total: Optional[int] = Field(default=None, ge=0, le=10000000000)
@@ -899,9 +980,12 @@ async def record_order(payload, actor, channel):
     request_id = str(payload.request_id)
     prior = await db.orders.find_one({"request_id": request_id}, {"_id": 0})
     username = payload.member_username.strip().lower()
+    coupon_code = (payload.coupon_code or "").strip().upper()
     if prior:
         if (
-            prior["total"] != payload.total
+            prior.get("coupon_code", "") != coupon_code
+            or (payload.items and pr.identifiers(payload.items) != pr.identifiers((prior.get("pricing") or {}).get("items", [])))
+            or prior["total"] != payload.total
             or prior.get("member_username") != username
             or prior["channel"] != channel
             or (receipt and prior.get("purchase_ref") != receipt)
@@ -922,9 +1006,21 @@ async def record_order(payload, actor, channel):
     if not items:
         raise HTTPException(status_code=400, detail="Ringkasan barang kosong")
     status = check_order_status(payload.status)
-    coupon_code = (payload.coupon_code or "").strip().upper()
-    if coupon_code and not await db.coupons.find_one({"code": coupon_code}):
-        raise HTTPException(status_code=400, detail="Kode kupon tidak ditemukan")
+    draft = None
+    if receipt.startswith("WA-"):
+        draft = await db.order_drafts.find_one({"_id": receipt})
+        if draft and not payload.items:
+            payload.items = [pr.Line(**i) for i in pr.identifiers(draft["quote"]["items"])]
+    priced, owner = None, None
+    if payload.items:
+        priced, owner = await price_cart(payload.items, coupon_code)
+        if draft and (priced != draft["quote"] or owner != draft["owner"]):
+            raise HTTPException(409, "Rincian berbeda dari referensi WA. Minta keranjang terbaru atau buat pesanan manual tanpa referensi lama.")
+        if priced["total"] != payload.total:
+            raise HTTPException(409, "Total berubah. Hitung ulang dari katalog dan konfirmasi ke pembeli.")
+        items = priced["items_summary"]
+    elif coupon_code:
+        raise HTTPException(400, "Pilih produk dan jumlahnya untuk memakai kode. Total manual saja tidak cukup.")
     now = datetime.now(timezone.utc).isoformat()
     code = generate_order_code()
     while await db.orders.find_one({"code": code}):
@@ -948,7 +1044,9 @@ async def record_order(payload, actor, channel):
             "channel": channel,
             "member_username": username,
             "member_pk": m["id"] if m else "",
-            "points_step": await points.rate(),
+            "earning_mode": "affiliate_only",
+            "pricing": priced,
+            "affiliate_member_id": owner or "",
             "actor": actor["username"],
             "request_id": request_id,
             "purchase_ref": receipt or code,
@@ -960,6 +1058,14 @@ async def record_order(payload, actor, channel):
         raise HTTPException(409, "Transaksi sudah dicatat. Periksa daftar pesanan.")
     doc.pop("_id", None)
     return doc
+
+
+@api_router.post("/admin/orders/{order_id}/return-quote")
+async def preview_return(order_id: str, body: pr.Cart, admin=Depends(get_current_admin)):
+    order = await db.orders.find_one({"id": order_id})
+    if not order or not order.get("pricing"):
+        raise HTTPException(404, "Rincian transaksi tidak ditemukan.")
+    return pr.reduce_order(order["pricing"], body.items)
 
 
 @api_router.put("/admin/orders/{order_id}")
@@ -990,8 +1096,8 @@ async def edit_order(order_id, payload, actor):
         update["note"] = payload.note.strip()
     if payload.coupon_code is not None:
         new_coupon = payload.coupon_code.strip().upper()
-        if new_coupon and not await db.coupons.find_one({"code": new_coupon}):
-            raise HTTPException(status_code=400, detail="Kode kupon tidak ditemukan")
+        if new_coupon != order.get("coupon_code", ""):
+            raise HTTPException(409, "Kode pesanan terkunci. Batalkan dan catat ulang untuk mengganti kode.")
         update["coupon_code"] = new_coupon
     if payload.status is not None:
         new_status = check_order_status(payload.status)
@@ -1009,19 +1115,33 @@ async def edit_order(order_id, payload, actor):
         member = await points.buyer(username) if username else None
         update["member_pk"] = member["id"] if member else ""
         update["member_username"] = username
-        update["points_step"] = order.get("points_step") or await points.rate()
+        if "points_step" not in order:
+            update["earning_mode"] = "affiliate_only"
         update["channel"] = order.get("channel", "online")
     if order.get("channel") == "offline" and username != order.get("member_username", "") and member:
         update["customer_name"] = member["name"]
     if username and update.get("status") == "Selesai":
         await points.buyer(username)
     if order.get("channel") == "offline" and (
-        not username or update.get("status", order["status"]) not in ("Selesai", "Dibatalkan")
+        (not username and not order.get("earning_mode")) or update.get("status", order["status"]) not in ("Selesai", "Dibatalkan")
     ):
         raise HTTPException(
             400, "Transaksi kasir harus memiliki member dan berstatus Selesai atau Dibatalkan."
         )
-    if order.get("channel") == "offline" and update.get("total", order["total"]) <= 0:
+    if order.get("pricing"):
+        if payload.items is not None:
+            priced = pr.reduce_order(order["pricing"], payload.items)
+            if payload.total is not None and payload.total != priced["total"]:
+                raise HTTPException(409, "Nominal retur tidak sesuai rincian produk.")
+            update.update(pricing=priced, total=priced["total"], items_summary=priced["items_summary"])
+        elif (update.get("total", order["total"]) != order["total"]
+              or update.get("items_summary", order["items_summary"]) != order["items_summary"]):
+            raise HTTPException(409, "Ubah jumlah barang untuk retur. Nilai transaksi dihitung otomatis.")
+        if order["status"] == "Dibatalkan" and update.get("status", order["status"]) != "Dibatalkan":
+            raise HTTPException(409, "Pesanan ini dibatalkan. Catat transaksi baru untuk mengecek kode kembali.")
+    elif payload.items is not None:
+        raise HTTPException(409, "Retur item hanya untuk pesanan yang memiliki rincian harga.")
+    elif order.get("channel") == "offline" and update.get("total", order["total"]) <= 0:
         raise HTTPException(400, "Jumlah belanja kasir harus positif.")
     await points.edit_check(order, {**order, **update})
     if order.get("member_pk") or update.get("member_pk"):
@@ -1038,6 +1158,7 @@ async def admin_delete_order(order_id: str, admin=Depends(get_current_admin)):
             raise HTTPException(404, "Pesanan tidak ditemukan")
         if (
             order.get("commission_member_id")
+            or order.get("pricing")
             or order.get("member_pk")
             or order.get("points_history")
             or order.get("channel") == "offline"
@@ -1072,17 +1193,11 @@ class MemberIn(BaseModel):
     name: str
     password: str
     referral_code: str = ""
-    discount_percent: float = 0
-    max_discount: float = 0
-    min_purchase: float = 0
 
 
 class MemberUpdate(BaseModel):
     name: Optional[str] = None
     active: Optional[bool] = None
-    discount_percent: Optional[float] = None
-    max_discount: Optional[float] = None
-    min_purchase: Optional[float] = None
     new_password: Optional[str] = None
 
 
@@ -1147,11 +1262,50 @@ def check_new_password(pw: str):
 async def member_coupon_info(member: dict) -> dict:
     c = await db.coupons.find_one({"member_id": member["id"]}, {"_id": 0}) or {}
     return {
-        "discount_percent": c.get("discount_percent", 0),
-        "max_discount": c.get("max_discount", 0),
-        "min_purchase": c.get("min_purchase", 0),
-        "active": c.get("active", True),
+        "discount_percent": pr.MEMBER_DISCOUNT if c else 0,
+        "max_discount": 0, "min_purchase": c.get("min_purchase", 0),
+        "active": bool(c and c.get("active", True) and member.get("active", True)),
+        "can_choose": not c,
     }
+
+
+@api_router.post("/member/affiliate-code")
+async def choose_code(body: pr.ChooseCode, member=Depends(get_current_member)):
+    code = body.code.strip().upper()
+    if not REFERRAL_RE.fullmatch(code):
+        raise HTTPException(400, "Gunakan 3–20 huruf atau angka tanpa spasi.")
+    async with points.serial():
+        current = await points.buyer(member["member_id"])
+        if current["id"] != member["id"]:
+            raise HTTPException(401, "Masuk lagi ke akun member.")
+        existed = await db.coupons.find_one({"member_id": current["id"]})
+        if existed:
+            if existed["code"] == code:
+                return {"code": code}
+            raise HTTPException(409, "Kode affiliate sudah dibuat. Muat ulang halaman.")
+        if await db.members.find_one({"referral_code": code, "id": {"$ne": current["id"]}}):
+            raise HTTPException(409, "Kode ini sudah digunakan. Pilih kode lain.")
+        doc = {**pr.member_coupon(current["id"], code), "id": str(uuid.uuid4()), "created_at": lp.now()}
+        try:
+            await db.coupons.insert_one(doc.copy())
+        except DuplicateKeyError:
+            raise HTTPException(409, "Kode ini sudah digunakan. Pilih kode lain.")
+        try:
+            result = await db.members.update_one({"id": current["id"]}, {"$set": {"referral_code": code}})
+            if not result.matched_count:
+                raise HTTPException(409, "Akun berubah. Muat ulang.")
+        except Exception:
+            await db.coupons.delete_one({"id": doc["id"]})
+            raise
+    return {"code": code}
+
+
+@api_router.post("/member/convert")
+async def convert_funds(body: pr.Conversion, member=Depends(get_current_member)):
+    check_rate_limit("convert", member["id"], 12, 600)
+    if not verify_password(body.password, member["password_hash"]):
+        raise HTTPException(400, "Password member salah.")
+    return await points.convert(member, body)
 
 
 # --- Member: login, data saya, ganti password ---
@@ -1259,8 +1413,6 @@ async def admin_create_member(payload: MemberIn, admin=Depends(get_current_admin
     code = payload.referral_code.strip().upper() or "M" + secrets.token_hex(5).upper()
     if not REFERRAL_RE.match(code):
         raise HTTPException(status_code=400, detail="Kode afiliasi 3-20 karakter, huruf besar atau angka")
-    if payload.discount_percent:
-        check_coupon_fields(payload.discount_percent, payload.max_discount, payload.min_purchase, 0, "")
     if await db.members.find_one({"member_id": login_id}):
         raise HTTPException(status_code=400, detail="ID member sudah dipakai")
     if await db.coupons.find_one({"code": code}) or await db.members.find_one({"referral_code": code}):
@@ -1276,20 +1428,13 @@ async def admin_create_member(payload: MemberIn, admin=Depends(get_current_admin
         "token_valid_after": 0,
         "created_at": now,
     }
-    coupon_doc = {
-        "id": str(uuid.uuid4()),
-        "code": code,
-        "discount_percent": float(payload.discount_percent),
-        "max_discount": float(payload.max_discount),
-        "min_purchase": float(payload.min_purchase),
-        "expires_at": "",
-        "usage_limit": 0,
-        "active": True,
-        "member_id": member_doc["id"],
-        "created_at": now,
-    }
-    if payload.discount_percent:
-        await db.coupons.insert_one(coupon_doc)
+    coupon_doc = {**pr.member_coupon(member_doc["id"], code), "id": str(uuid.uuid4()), "created_at": now}
+    # With no admin-assigned code, a member picks their own in the dashboard.
+    if payload.referral_code.strip():
+        try:
+            await db.coupons.insert_one(coupon_doc)
+        except DuplicateKeyError:
+            raise HTTPException(409, "Kode sudah terpakai.")
     try:
         await db.members.insert_one(member_doc)
     except Exception:
@@ -1314,21 +1459,6 @@ async def admin_update_member(member_pk: str, payload: MemberUpdate, admin=Depen
         if not name or len(name) > 60:
             raise HTTPException(status_code=400, detail="Nama member wajib diisi (maksimal 60 karakter)")
         update["name"] = name
-    discount = {
-        "discount_percent": float(pick(payload.discount_percent, coupon.get("discount_percent", 0))),
-        "max_discount": float(pick(payload.max_discount, coupon.get("max_discount", 0))),
-        "min_purchase": float(pick(payload.min_purchase, coupon.get("min_purchase", 0))),
-    }
-    if coupon or discount["discount_percent"]:
-        check_coupon_fields(
-            discount["discount_percent"], discount["max_discount"], discount["min_purchase"], 0, ""
-        )
-    if (
-        not coupon
-        and discount["discount_percent"]
-        and await db.coupons.find_one({"code": member["referral_code"]})
-    ):
-        raise HTTPException(409, "Kode ini sudah dipakai kupon lain.")
     active = bool(pick(payload.active, member.get("active", True)))
     update["active"] = active
     if payload.new_password is not None:
@@ -1338,23 +1468,8 @@ async def admin_update_member(member_pk: str, payload: MemberUpdate, admin=Depen
     if not active and member.get("active", True):
         update["token_valid_after"] = time.time()
     await db.members.update_one({"id": member_pk}, {"$set": update})
-    # Aturan diskon pembeli dan status aktif disinkronkan ke kupon milik member
-    if coupon or discount["discount_percent"]:
-        coupon_active = active if payload.active is not None else (active and coupon.get("active", True))
-        await db.coupons.update_one(
-            {"member_id": member_pk},
-            {
-                "$set": {**discount, "active": coupon_active},
-                "$setOnInsert": {
-                    "code": member["referral_code"],
-                    "id": str(uuid.uuid4()),
-                    "created_at": lp.now(),
-                    "expires_at": "",
-                    "usage_limit": 0,
-                },
-            },
-            upsert=True,
-        )
+    if coupon and payload.active is not None:
+        await db.coupons.update_one({"member_id": member_pk}, {"$set": {"active": active}})
     fresh = await db.members.find_one({"id": member_pk}, {"_id": 0})
     return await admin_member_row(fresh)
 
@@ -1374,6 +1489,7 @@ async def remove_member(member_pk):
     if (
         has_orders
         or has_ledger
+        or await db.orders.find_one({"affiliate_member_id": member_pk})
         or await db.orders.find_one({"member_pk": member_pk})
         or await db.point_entries.find_one({"member_pk": member_pk})
         or await db.redemptions.find_one({"member_pk": member_pk})
@@ -1409,29 +1525,23 @@ async def preview_member(username: str, staff=Depends(get_staff)):
 @api_router.post("/staff/sales")
 async def store_sale(body: lp.StoreSale, staff=Depends(get_staff)):
     async with points.serial():
-        m = await points.buyer(body.member_username)
-        if body.step != await points.rate():
-            raise HTTPException(
-                409, "Aturan berubah. Periksa kembali username untuk memperbarui perhitungan."
-            )
+        m = await points.buyer(body.member_username) if body.member_username else None
+        if not body.items and not body.total:
+            raise HTTPException(400, "Isi transaksi sebelum menyimpan.")
         sale = OrderIn(
             request_id=body.request_id,
-            customer_name=m["name"],
+            customer_name=m["name"] if m else "Pembeli toko",
             items_summary="Belanja langsung di toko",
-            total=body.total,
-            status="Selesai",
-            member_username=m["member_id"],
-            receipt=body.receipt,
+            total=body.total, items=body.items, coupon_code=body.coupon_code,
+            status="Selesai", member_username=m["member_id"] if m else "", receipt=body.receipt,
         )
         record = await record_order(sale, staff, "offline")
-        view = await points.overview(m["id"])
         return {
             "code": record["code"],
-            "balance": view["stats"]["balance"],
-            "status": record["status"],
-            "receipt": record["purchase_ref"],
-            "username": m["member_id"],
-            "total": record["total"],
+            "balance": (await points.overview(m["id"]))["stats"]["balance"] if m else 0,
+            "status": record["status"], "receipt": record["purchase_ref"],
+            "username": record["member_username"], "total": record["total"],
+            "coupon_code": record["coupon_code"], "pricing": record.get("pricing"),
         }
 
 
@@ -1465,7 +1575,7 @@ async def points_panel(admin=Depends(get_current_admin)):
 async def set_rate(body: lp.Rate, admin=Depends(get_current_admin)):
     async with points.serial():
         await db.settings.update_one(
-            {"_id": "loyalty-rate"},
+            {"_id": "affiliate-rate"},
             {"$set": {"step": body.step, "actor": admin["username"], "updated_at": lp.now()}},
         )
         return {"step": body.step}

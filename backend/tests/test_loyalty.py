@@ -85,6 +85,20 @@ def redeem(r, target="081234567890"):
     return dict(request_id=key(), reward_id=r["id"], version=r["version"], target=target, password=PW)
 
 
+def credit_fixture(app, role="member"):
+    # Set up an earned balance through the same path a member uses.
+    code = role.upper() + "REF"
+    app("POST", "member/affiliate-code", {"code": code}, role)
+    items = [product(app, 650000)]
+    app("POST", "staff/sales", sale(617500, coupon_code=code, items=items))
+    app("POST", "member/convert", dict(request_id=key(), amount=12, step=1000, password=PW), role)
+
+
+def product(app, price, excluded=False, name="Sapu", **params):
+    data = app("POST", "products", dict(name=name, stock=100, price=price, no_code_discount=excluded, **params))
+    return dict(product_id=data["id"], qty=1)
+
+
 def test_online_offline_and_retries(app):
     b = sale(600, "Kas-0001")
     a = app("POST", "staff/sales", b)
@@ -98,15 +112,15 @@ def test_online_offline_and_retries(app):
     app("POST", "admin/orders", order(receipt="wa-example"), status=409)
     app("POST", "staff/sales", sale(600, saved["code"]), status=409)
     app("POST", "staff/sales", sale(600, "WA-TEST"), status=409)
-    assert app.stats()["carry"] == 600
+    assert app.stats()["carry"] == 0
     p = "admin/orders/" + saved["id"]
     for _ in range(2):
         app("PUT", p, {"status": "Selesai"})
-        assert app.stats()["balance"] == 1
+        assert app.stats()["balance"] == 0
     assert app.stats()["carry"] == 0
     assert "member_username" not in app("GET", "orders/track/" + saved["code"], role=None)
     app("PUT", p, {"total": 1500})
-    assert app.stats()["balance"] == 2
+    assert app.stats()["balance"] == 0
     app("PUT", p, {"status": "Dibatalkan"})
     assert app.stats()["balance"] == 0
     app("DELETE", p, status=409)
@@ -114,7 +128,7 @@ def test_online_offline_and_retries(app):
 
 
 def test_redeem_refund_and_version(app):
-    app("POST", "staff/sales", sale())
+    credit_fixture(app)
     r = gift(app)
     app("POST", "member/redeem", dict(redeem(r), password="wrong"), "member", 400)
     app("POST", "member/redeem", redeem(r, "x"), "member", 400)
@@ -123,12 +137,12 @@ def test_redeem_refund_and_version(app):
     assert app("POST", "member/redeem", payload, "member") == a
     assert app.stats()["held"] == 10 and app.stats()["balance"] == 2
     app("POST", "member/redeem", redeem(r), "member", 409)
-    assert app("GET", "admin/points")["rewards"][0]["remaining"] == 0
+    assert next(i for i in app("GET", "admin/points")["rewards"] if i["id"] == r["id"])["remaining"] == 0
     path = "admin/redemptions/" + a["id"]
     app("PATCH", path, {"status": "Ditolak", "note": "Stok habis"})
     app("PATCH", path, {"status": "Ditolak", "note": "Stok habis"}, status=409)
     assert app.stats()["balance"] == 12
-    assert app("GET", "admin/points")["rewards"][0]["remaining"] == 1
+    assert next(i for i in app("GET", "admin/points")["rewards"] if i["id"] == r["id"])["remaining"] == 1
     app("PUT", "admin/rewards/" + r["id"], dict(r, cost=15))
     app("POST", "member/redeem", redeem(r), "member", 409)
     expensive = app("GET", "admin/points")["rewards"][0]
@@ -138,7 +152,10 @@ def test_redeem_refund_and_version(app):
 
 
 def test_pln_fulfill_and_order_protection(app):
+    # Previous-version purchase points must still be protected.
+    import asyncio
     o = app("POST", "admin/orders", order(10000, status="Selesai"))
+    asyncio.run(app.db.orders.update_one({"id": o["id"]}, {"$set": {"points_step": 1000}, "$unset":{"earning_mode":""}}))
     gift1 = gift(app, "pln")
     app("POST", "member/redeem", redeem(gift1, "123"), "member", 400)
     r = app("POST", "member/redeem", redeem(gift1, "11234567890"), "member")
@@ -211,27 +228,22 @@ def test_cashier_and_account_isolation(app):
     app("GET", "member/me", role="member", status=403)
 
 
-def test_ratings_and_discount_separate(app):
-    coupon = app(
-        "POST",
-        "admin/members",
-        dict(name="Dian", member_id="dian", referral_code="DIAN1", password=PW, discount_percent=5),
-    )
-    app("POST", "admin/orders", order(10000, status="Selesai", coupon_code="DIAN1"))
-    assert app("GET", "admin/members/" + coupon["id"])["stats"]["balance"] == 0
-    assert app.stats()["balance"] == 10
+def test_referrer_is_not_the_buyer_and_conversion_rate_changes(app):
+    coupon = app("POST", "admin/members", dict(name="Dian", member_id="dian", referral_code="DIAN1", password=PW))
+    items = [product(app, 100000)]
+    app("POST", "admin/orders", order(95000, status="Selesai", coupon_code="DIAN1", items=items))
+    stats = app("GET", "admin/members/" + coupon["id"])["stats"]
+    assert stats["balance"] == 0 and stats["affiliate_balance"] == 1900
+    assert app.stats()["balance"] == 0 and app.stats()["affiliate_balance"] == 0
     app("PUT", "admin/points/rate", {"step": 5000})
-    assert app.stats()["balance"] == 10
-    app("POST", "staff/sales", sale(15000), status=409)
-    app("POST", "staff/sales", dict(sale(15000), step=5000))
-    assert app.stats()["balance"] == 13
+    app("POST", "member/convert", dict(step=1000, request_id=key(),amount=1,password=PW), "member", 409)
     app("POST", "staff/sales", dict(sale(), total=-3), status=422)
     app("POST", "admin/orders", order(-1), status=422)
     app("POST", "admin/orders", order(user="unknown"), status=404)
 
 
 def test_competing_redemptions(app):
-    app("POST", "staff/sales", sale())
+    credit_fixture(app)
     r = gift(app, "barang", quota=None)
     with ThreadPoolExecutor(2) as pool:
         statuses = list(
@@ -290,10 +302,10 @@ def test_search_and_inactive_user(app):
 
 
 def test_quota_across_members_and_rejection(app):
-    app("POST", "staff/sales", sale())
+    credit_fixture(app)
     app("POST", "admin/members", dict(name="Dian", member_id="dian", password=PW))
     app.tokens["dian"] = app("POST", "member/login", {"member_id": "dian", "password": PW}, None)["token"]
-    app("POST", "staff/sales", dict(sale(), member_username="dian"))
+    credit_fixture(app, "dian")
     r = gift(app, "barang", quota=1)
     a = app("POST", "member/redeem", redeem(r, ""), "member")
     app("POST", "member/redeem", redeem(r, ""), "dian", 409)
@@ -301,3 +313,166 @@ def test_quota_across_members_and_rejection(app):
     app("PATCH", "admin/redemptions/" + a["id"], {"status": "Ditolak", "note": "Uji retur"})
     app("POST", "member/redeem", redeem(r, ""), "dian")
     assert app.stats()["balance"] == 12 and app("GET", "member/me", role="dian")["stats"]["balance"] == 2
+
+
+def test_product_flag_and_original_prices(app):
+    row = product(app, 30000, name="Beras", original_price=35000)
+    path = "products/" + row["product_id"]
+    assert not app("GET", path, role=None)["no_code_discount"]
+    edited = dict(name="Beras", price=30000, original_price=35000, no_code_discount=True)
+    app("PUT", path, edited)
+    outdated = edited.copy()
+    outdated.pop("no_code_discount")
+    app("PUT", path, outdated)
+    for item in [app("GET", path, role=None), app("GET", "products", role=None)[0], app("GET", "admin/products")[0]]:
+        assert item["no_code_discount"] and item["original_price"] == 35000
+    app("PUT", path, dict(edited, no_code_discount=False))
+    assert not app("GET", path)["no_code_discount"]
+
+
+def test_mixed_baskets_whatsapp_and_caps(app):
+    app("POST", "member/affiliate-code", {"code":"budi"}, "member")
+    app("POST", "coupons", dict(code="HEMAT", discount_percent=90, max_discount=10000))
+    a = product(app, 140000, True, "Sembako", original_price=180000)
+    b = product(app, 100000, False, "Panci", original_price=125000)
+    for eligible, store, affiliate in [(100000,10000,5000),(200000,10000,10000),(300000,10000,15000)]:
+        items = [a,dict(b,qty=eligible//100000)]
+        for code, expected in [("HEMAT",store),("BUDI",affiliate)]:
+            q = app("POST", "discounts/validate", dict(code=code,items=items), None)
+            assert q["discount"] == expected and q["total"] == eligible + 140000 - expected
+            assert q["eligible_subtotal"] == eligible and q["excluded_subtotal"] == 140000
+            assert q["commission"] == (0 if code=="HEMAT" else (eligible-expected)*2//100)
+            assert "member_id" not in str(q)
+    for code in ["BUDI","HEMAT"]:
+        app("POST", "discounts/validate", dict(code=code,items=[a]), None, 400)
+    q = app("POST", "checkout/prepare", dict(code="",items=[a],reference="WA-EEA1222211112222"),None)
+    assert q["total"] == 140000 and q["commission"] == q["discount"] == 0
+    ref="WA-F0123456789ABCDE"
+    req = dict(code="BUDI",items=[a,b],reference=ref)
+    q = app("POST","checkout/prepare",req,None)
+    assert q["total"] == 235000 and q["commission"] == 1900
+    assert app("GET","admin/checkout/"+ref)==q
+    app("GET","admin/checkout/"+ref,role="member",status=401)
+    assert app.stats()["affiliate_balance"] == app.stats()["affiliate_pending"] == 0
+    data = order(235000, receipt=ref,coupon_code="BUDI")
+    app("POST","admin/orders",dict(data,total=223250),status=409)
+    app("POST","admin/orders",dict(data,coupon_code="HEMAT"),status=409)
+    o = app("POST","admin/orders",data)
+    assert o["pricing"]==q and app.stats()["affiliate_pending"]==1900
+    assert app.stats()["affiliate_balance"]==0
+    path="admin/orders/"+o["id"]
+    for _ in range(2):
+        app("PUT",path,dict(status="Selesai"))
+    assert app.stats()["affiliate_balance"]==1900 and app.stats()["balance"] == 0
+    app("PUT",path,dict(coupon_code="HEMAT"),status=409)
+    app("PUT",path,dict(total=500000),status=409)
+    app("DELETE",path,status=409)
+    app("POST","admin/orders",dict(data, request_id=key()),status=409)
+    app("PUT",path,dict(status="Dibatalkan"))
+    assert app.stats()["affiliate_balance"]==0 and app.stats()["affiliate_pending"]==0
+
+
+def test_one_code_no_forged_bases_or_commissions(app):
+    app("POST", "coupons", dict(code="TOKO", discount_percent=90, max_discount=10000, usage_limit=1))
+    app("POST","member/affiliate-code",dict(code="TOKO"),"member",409)
+    app("POST","member/affiliate-code",dict(code="ALDO"),"member")
+    app("POST","member/affiliate-code",dict(code="ALDO2"),"member",409)
+    app("POST","coupons",dict(code="ALDO",discount_percent=10),status=400)
+    it=product(app,20000)
+    app("POST","discounts/validate",dict(code="TOKO",subtotal=900000),None,422)
+    app("POST","discounts/validate",dict(code="TOKO",items=[dict(it,price=5)]),None,422)
+    app("POST","discounts/validate",dict(code="TOKO",items=[it],affiliate_code="ALDO"),None,422)
+    app("POST","admin/orders",order(10000,coupon_code="TOKO",affiliate_code="ALDO", items=[it]), status=422)
+    app("POST","admin/orders",order(10000,coupon_code="ALDO"),status=400)
+    app("POST","staff/sales",sale(10000,coupon_code="TOKO",items=[it],commission=8000),status=422)
+    app("POST","staff/sales",sale(10000,coupon_code="TOKO",items=[it]))
+    app("POST","staff/sales",sale(10000,coupon_code="TOKO",items=[it]),status=400)
+    assert app.stats()["affiliate_balance"] == app.stats()["balance"] == 0
+    app("PUT","admin/members/"+app.mid,dict(active=False))
+    app("POST","discounts/validate",dict(code="ALDO",items=[it]),None,400)
+
+
+def test_variants_and_minimum(app):
+    app("POST","coupons",dict(code="PROMO",discount_percent=90,max_discount=10000,min_purchase=5000))
+    v=product(app,1000,True,variants=[dict(name="A",price=8000,original_price=9000)])
+    it=product(app,4000)
+    app("POST","discounts/validate",dict(code="PROMO",items=[it,dict(v,variant_name="A")]),None,400)
+    app("POST","discounts/validate",dict(code="PROMO",items=[v]),None,409)
+    q=app("POST","discounts/validate",dict(code="PROMO",items=[dict(it,qty=2),dict(v,variant_name="A")]),None)
+    assert q["discount"]==7200 and q["total"]==8800
+    app("POST","discounts/validate",dict(code="PROMO",items=[dict(it,qty=0)]),None,422)
+
+
+def test_conversion_partial_return_and_self_use(app):
+    app("POST","member/affiliate-code",dict(code="BUDI"),"member")
+    a=product(app,50000,True)
+    b=product(app,100000)
+    sale1=sale(525000,items=[a,dict(b,qty=5)], coupon_code="BUDI")
+    record=app("POST","staff/sales",sale1)
+    assert app("POST","staff/sales",sale1)==record
+    assert app.stats()["affiliate_balance"]==9500
+    req=dict(amount=8,step=1000,request_id=key(),password=PW)
+    app("POST","member/convert",dict(req,amount=10),"member",409)
+    app("POST","member/convert",dict(req,password="wrong"),"member",400)
+    app("POST","member/convert",dict(req,amount=1.5),"member",422)
+    app("POST","member/convert",req,"member")
+    app("POST","member/convert",req,"member")
+    assert app.stats()["balance"]==8 and app.stats()["affiliate_balance"]==1500
+    r=gift(app,cost=8)
+    app("POST","member/redeem",redeem(r),"member")
+    assert app.stats()["held"]==8 and app.stats()["balance"]==0
+    o=app("GET","admin/orders")[0]
+    path="admin/orders/"+o["id"]
+    app("PUT","products/"+b["product_id"],dict(name="Sapu",price=200000,no_code_discount=True))
+    q=app("POST",path+"/return-quote",dict(items=[dict(b,qty=5)]))
+    assert q["total"] == 475000 and q["commission"]==9500
+    app("PUT",path,dict(items=[dict(b,qty=5)]))
+    assert app.stats()["affiliate_balance"]==1500
+    app("PUT",path,dict(items=[dict(b,qty=6)]),status=400)
+    app("PUT",path,dict(items=[dict(b,qty=4)]))
+    assert app.stats()["affiliate_balance"]==-400
+    app("POST","member/convert",dict(req,request_id=key(),amount=1),"member",409)
+
+
+def test_competing_conversions(app):
+    app("POST","member/affiliate-code",dict(code="ABC"),"member")
+    app("POST","staff/sales",sale(95000,items=[product(app,100000)],coupon_code="ABC"))
+    with ThreadPoolExecutor(2) as pool:
+        result=list(pool.map(lambda _: app("POST","member/convert",
+            dict(request_id=key(),amount=1,step=1000,password=PW),"member",None),range(2)))
+    assert sorted(result)==[200,409]
+    assert app.stats()["affiliate_balance"]==900 and app.stats()["balance"]==1
+
+
+def test_admin_shortcut_and_stale_draft(app):
+    prod=product(app,100000,original_price=130000)
+    path="products/"+prod["product_id"]
+    app("POST","member/affiliate-code",dict(code="AFF1"),"member")
+    draft = dict(code="AFF1",items=[prod],reference="WA-1111111188888888")
+    q = app("POST","checkout/prepare",draft,None)
+    assert q["discount"] == 5000
+    mark = dict(no_code_discount=True)
+    app("PATCH",path+"/code-eligibility",mark,role="member",status=401)
+    app("PATCH",path+"/code-eligibility",dict(mark,price=2),status=422)
+    app("PATCH",path+"/code-eligibility",mark)
+    p=app("GET",path,role=None)
+    assert p["no_code_discount"] and p["price"]==100000 and p["original_price"]==130000
+    app("POST","admin/orders",order(95000,receipt=draft["reference"],coupon_code="AFF1"),status=400)
+    app("POST","staff/sales",sale(95000,coupon_code="AFF1",items=[prod]),status=400)
+    app("PATCH",path+"/code-eligibility",dict(no_code_discount=False))
+    assert app("POST","checkout/prepare",draft,None)==q
+
+
+def test_legacy_affiliate_no_ceiling_and_general_campaign_unchanged(app):
+    import asyncio
+    app("POST","member/affiliate-code",dict(code="RANI"),"member")
+    asyncio.run(app.db.coupons.update_one({"code":"RANI"},{"$set":{"discount_percent":3,"max_discount":1500}}))
+    app("POST","coupons",dict(code="TOKO90",discount_percent=90,max_discount=10000))
+    pro=product(app,500000)
+    q=app("POST","discounts/validate",dict(code="RANI",items=[pro]),None)
+    assert q["discount"]==25000 and q["commission"]==9500
+    assert q["max_discount"]==0
+    coupons=app("GET","coupons")
+    assert len(coupons)==1 and coupons[0]["code"]=="TOKO90" and coupons[0]["max_discount"]==10000
+    app("POST","admin/orders",order(490000,status="Selesai",coupon_code="TOKO90", items=[pro]))
+    assert app.stats()["balance"] == app.stats()["affiliate_balance"] == 0

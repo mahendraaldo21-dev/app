@@ -79,7 +79,7 @@ export function CouponsView({ coupons, loading, today, onAdd, onEdit, onToggle, 
         </Button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-        Kupon berlaku <strong>universal</strong> untuk seluruh isi keranjang. Kuota dihitung dari
+        Satu kupon toko atau kode affiliate per pesanan. Minimal belanja dan potongan hanya dihitung dari produk yang boleh didiskon. Kuota dihitung dari
         pesanan yang mencantumkan kode kupon di tab <strong>Pesanan</strong> (pesanan yang
         dibatalkan tidak dihitung).
       </p>

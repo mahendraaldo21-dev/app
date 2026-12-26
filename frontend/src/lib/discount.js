@@ -8,12 +8,14 @@ import { formatRupiah } from "@/lib/api";
 export function calcDiscount(coupon, subtotal) {
   if (!coupon) return { amount: 0, capped: false, reason: "" };
   const sub = Number(subtotal) || 0;
+  if (sub <= 0)
+    return { amount: 0, capped: false, reason: "Tidak ada produk yang bisa didiskon pakai kode." };
   const min = Number(coupon.min_purchase) || 0;
   if (min > 0 && sub < min) {
     return {
       amount: 0,
       capped: false,
-      reason: `Belanja minimal ${formatRupiah(min)} untuk memakai kupon ini.`,
+      reason: `Minimal ${formatRupiah(min)} khusus barang yang bisa didiskon.`,
     };
   }
   const raw = (sub * (Number(coupon.discount_percent) || 0)) / 100;
@@ -31,3 +33,12 @@ export function describeCoupon(coupon) {
   if (cap > 0) text += `, maks. ${formatRupiah(cap)}`;
   return text;
 }
+
+export const cartLines = (items) =>
+  items.map((i) => ({
+    product_id: i.product_id || String(i.id).split("::")[0],
+    variant_name: i.variant_name || null,
+    qty: i.qty,
+  }));
+export const eligibleSubtotal = (items) =>
+  items.reduce((sum, i) => sum + (i.no_code_discount ? 0 : i.price * i.qty), 0);

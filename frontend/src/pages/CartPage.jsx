@@ -1,3 +1,4 @@
+import CodeNotice from "@/components/CodeNotice";
 import React, { useEffect, useState } from "react";
 import "./CommercePages.css";
 import { Link } from "react-router-dom";
@@ -5,7 +6,7 @@ import { memberApi } from "@/lib/memberApi";
 import { newId } from "@/lib/points";
 import { useCart } from "@/lib/cart";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
-import { calcDiscount, describeCoupon } from "@/lib/discount";
+import { cartLines, eligibleSubtotal, calcDiscount, describeCoupon } from "@/lib/discount";
 import { productPath } from "@/lib/seo";
 import ImageZoomDialog, { getProductImages } from "@/components/ImageZoomDialog";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,8 @@ export function DiscountRows({ appliedDiscount, discountInfo, discountAmount }) 
     <>
       <div className="flex justify-between text-brand-ink">
         <span>
-          Kupon ({appliedDiscount.code} · {describeCoupon(appliedDiscount)})
+          {appliedDiscount.kind === "affiliate" ? "Affiliate" : "Kupon toko"} · {appliedDiscount.code} (
+          {describeCoupon(appliedDiscount)})
         </span>
         <span data-testid="summary-discount">-{formatRupiah(discountAmount)}</span>
       </div>
@@ -61,7 +63,9 @@ export default function CartPage() {
   const [checking, setChecking] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("pickup"); // "pickup" atau "delivery"
   const [memberName, setMemberName] = useState("");
-  const [reference] = useState(() => "WA-" + newId().replace(/-/g, "").slice(0, 16).toUpperCase());
+  const [sending, setSending] = useState(false);
+  const lastDraft = React.useRef(null);
+  const [warning, setWarning] = useState("");
   useEffect(() => {
     let active = true;
     if (localStorage.getItem("ll_member_token")) {
@@ -107,23 +111,55 @@ export default function CartPage() {
     });
   };
 
-  const discountInfo = calcDiscount(appliedDiscount, subtotal);
+  const eligible = eligibleSubtotal(items);
+  const discountInfo = calcDiscount(appliedDiscount, eligible);
+  useEffect(() => {
+    if (appliedDiscount && discountInfo.amount === 0) {
+      setAppliedDiscount(null);
+      setWarning(eligible ? discountInfo.reason || "Potongan belum mencapai Rp1. Kode dilepas." : "");
+    }
+  }, [appliedDiscount, discountInfo.amount, discountInfo.reason, eligible]);
+  const matchesCart = (q) =>
+    q.items.length === items.length &&
+    q.subtotal === subtotal &&
+    q.eligible_subtotal === eligible &&
+    q.items.every(
+      (i, k) =>
+        i.price === items[k].price &&
+        i.name === items[k].name &&
+        i.no_code_discount === !!items[k].no_code_discount,
+    );
+  const syncCart = async () => syncProducts((await api.get("/products")).data || []);
+  const showProblem = (err) => {
+    const reason = err.response?.data?.detail;
+    setWarning(
+      typeof reason === "string" ? reason : "Gagal memeriksa keranjang. Periksa koneksi dan coba lagi.",
+    );
+    setAppliedDiscount(null);
+    syncCart().catch(() => {});
+  };
   const discountAmount = discountInfo.amount;
   const total = Math.max(0, subtotal - discountAmount);
 
   const applyDiscount = async () => {
-    if (!discountCode.trim()) return;
+    if (!discountCode.trim() || appliedDiscount || checking || !eligible) return;
+    setWarning("");
     setChecking(true);
     try {
       const res = await api.post("/discounts/validate", {
         code: discountCode.trim(),
-        subtotal,
+        items: cartLines(items),
       });
-      setAppliedDiscount(res.data);
+      if (!matchesCart(res.data)) {
+        await syncCart();
+        setWarning("Harga atau aturan produk berubah. Cek lagi lalu tekan Pakai.");
+        return;
+      }
+      setAppliedDiscount(res.data.rule);
+      setDiscountCode(res.data.code);
       toast.success(`Kupon ${res.data.code} (${describeCoupon(res.data)}) diterapkan`);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Kode kupon tidak valid");
-      setAppliedDiscount(null);
+      showProblem(e);
     } finally {
       setChecking(false);
     }
@@ -134,16 +170,20 @@ export default function CartPage() {
     setDiscountCode("");
   };
 
-  const buildWaMessage = () => {
+  const buildWaMessage = (reference) => {
     let msg = `Halo ${STORE_INFO.name}! Saya ingin memesan:\n\n`;
     items.forEach((it, i) => {
-      const variantText = it.variant_name ? ` [${it.variant_label || "Varian"}: ${it.variant_name}]` : "";
+      const variantText = it.variant_name
+        ? ` [${it.variant_label || "Varian"}: ${it.variant_name}]`
+        : "";
       msg += `${i + 1}. ${it.name}${variantText} x${it.qty} — ${formatRupiah(it.price * it.qty)}\n`;
+      if (it.no_code_discount) msg += "   Tidak bisa didiskon pakai kode\n";
       const note = (notes[it.id] || "").trim();
       if (note) msg += `   Catatan: ${note}\n`;
     });
     msg += `\nSubtotal: ${formatRupiah(subtotal)}`;
     if (appliedDiscount && discountAmount > 0) {
+      msg += `\nBarang yang bisa didiskon: ${formatRupiah(eligible)}`;
       msg += `\nKupon: ${appliedDiscount.code} (${describeCoupon(appliedDiscount)})`;
       msg += `\nPotongan: -${formatRupiah(discountAmount)}`;
     }
@@ -162,7 +202,8 @@ export default function CartPage() {
     return msg;
   };
 
-  const checkout = () => {
+  const checkout = async () => {
+    if (sending || checking) return;
     if (items.length === 0) return;
     if (deliveryMethod === "delivery" && (!customerName.trim() || !address.trim())) {
       toast.error("Isi nama dan alamat pengiriman dulu");
@@ -170,13 +211,43 @@ export default function CartPage() {
     }
     if (memberName.trim() && !/^[a-zA-Z0-9._-]{3,30}$/.test(memberName.trim()))
       return toast.error("Periksa username member atau kosongkan jika belum menjadi member.");
-    const url = `https://wa.me/${STORE_INFO.phone_wa}?text=${encodeURIComponent(buildWaMessage())}`;
-    window.open(url, "_blank");
+    if (appliedDiscount && !discountAmount) return;
+    setSending(true);
+    const payload = { items: cartLines(items), code: appliedDiscount?.code || "" };
+    const key = JSON.stringify([payload, total, eligible]);
+    if (lastDraft.current?.key !== key) {
+      lastDraft.current = {
+        key,
+        reference: "WA-" + newId().replace(/-/g, "").slice(0, 16).toUpperCase(),
+      };
+    }
+    const reference = lastDraft.current.reference;
+    try {
+      const { data: q } = await api.post("/checkout/prepare", { ...payload, reference });
+      if (!matchesCart(q) || q.total !== total || JSON.stringify(q.rule) !== JSON.stringify(appliedDiscount)) {
+        await syncCart();
+        setAppliedDiscount(null);
+        setWarning("Harga atau aturan berubah. Periksa lagi sebelum mengirim.");
+        lastDraft.current = null;
+        return;
+      }
+      const url = `https://wa.me/${STORE_INFO.phone_wa}?text=${encodeURIComponent(buildWaMessage(reference))}`;
+      window.location.assign(url);
+    } catch (err) {
+      lastDraft.current = null;
+      showProblem(err);
+    } finally {
+      setSending(false);
+    }
   };
 
   if (items.length === 0) {
     return (
-      <div data-testid="cart-page" className="store-wrap commerce-page">
+      <div
+        data-testid="cart-page"
+        className="store-wrap commerce-page"
+        {...(sending || checking ? { inert: "" } : {})}
+      >
         <section className="checkout-empty">
           <span className="checkout-icon">
             <ShoppingBag size={25} aria-hidden="true" />
@@ -197,7 +268,11 @@ export default function CartPage() {
   const isDelivery = deliveryMethod === "delivery";
 
   return (
-    <div data-testid="cart-page" className="store-wrap commerce-page">
+    <div
+      data-testid="cart-page"
+      className="store-wrap commerce-page"
+      {...(sending || checking ? { inert: "" } : {})}
+    >
       <header className="commerce-hero">
         <div>
           <p className="commerce-hero-location">Pesanan Lawanglimo</p>
@@ -230,7 +305,10 @@ export default function CartPage() {
                   <CartItemThumb item={it} onZoom={(index) => setZoomState({ product: it, index })} />
                   <div className="checkout-item-info">
                     <Link
-                      to={productPath({ id: it.product_id || String(it.id).split("::")[0], name: it.name })}
+                      to={productPath({
+                        id: it.product_id || String(it.id).split("::")[0],
+                        name: it.name,
+                      })}
                       className="checkout-item-name"
                     >
                       {it.name}
@@ -241,6 +319,7 @@ export default function CartPage() {
                       </p>
                     )}
                     <p>{formatRupiah(it.price)} / barang</p>
+                    <CodeNotice product={it} />
                   </div>
                   <span className="checkout-line-total">{formatRupiah(it.price * it.qty)}</span>
                   <div className="checkout-item-controls">
@@ -388,10 +467,11 @@ export default function CartPage() {
             />
           </label>
           <p className="mt-2 text-xs text-muted-foreground">
-            Username ikut dikirim ke admin. Poin masuk setelah pesanan selesai.
+            Username untuk riwayat belanja. Saldo hanya masuk ke pemilik kode affiliate setelah pesanan
+            selesai.
           </p>
           <label htmlFor="checkout-coupon" className="checkout-coupon-label">
-            <BadgePercent size={17} aria-hidden="true" /> Kode kupon
+            <BadgePercent size={17} aria-hidden="true" /> Kupon toko atau kode affiliate
           </label>
           <div className="checkout-coupon">
             <Input
@@ -399,18 +479,30 @@ export default function CartPage() {
               data-testid="discount-input"
               placeholder="Masukkan kode"
               value={discountCode}
-              onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
-              disabled={!!appliedDiscount}
+              onChange={(e) => {
+                setWarning("");
+                setDiscountCode(e.target.value.toUpperCase());
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") applyDiscount();
+              }}
+              disabled={!!appliedDiscount || checking || !eligible || sending}
+              maxLength={100}
             />
             {appliedDiscount ? (
-              <Button data-testid="remove-discount-btn" onClick={removeDiscount} variant="outline">
+              <Button
+                data-testid="remove-discount-btn"
+                onClick={removeDiscount}
+                disabled={sending}
+                variant="outline"
+              >
                 Hapus
               </Button>
             ) : (
               <Button
                 data-testid="apply-discount-btn"
                 onClick={applyDiscount}
-                disabled={checking}
+                disabled={checking || !eligible || !discountCode.trim() || sending}
                 className="bg-brand hover:bg-brand-hover text-white"
               >
                 {checking ? "Cek…" : "Pakai"}
@@ -418,11 +510,25 @@ export default function CartPage() {
             )}
           </div>
 
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="code-rule">
+            {!eligible
+              ? "Semua barang di keranjang ini tidak bisa didiskon pakai kode. Kamu tetap bisa memesan."
+              : appliedDiscount
+                ? "Hapus kode ini untuk menggunakan kode lain."
+                : "Pilih satu kode per pesanan. Kupon toko dan affiliate tidak bisa digabung."}
+          </p>
+          {warning && <p role="alert" className="text-xs text-danger-ink mt-2">{warning}</p>}
           <div className="checkout-prices">
             <div className="checkout-subtotal">
               <span>Subtotal barang</span>
               <strong data-testid="summary-subtotal">{formatRupiah(subtotal)}</strong>
             </div>
+            {eligible < subtotal && (
+              <div className="checkout-subtotal text-xs">
+                <span>Bisa didiskon pakai kode</span>
+                <span data-testid="eligible">{formatRupiah(eligible)}</span>
+              </div>
+            )}
             <DiscountRows
               appliedDiscount={appliedDiscount}
               discountInfo={discountInfo}
@@ -439,8 +545,14 @@ export default function CartPage() {
             </div>
           </div>
 
-          <Button data-testid="checkout-wa-btn" onClick={checkout} className="checkout-wa bg-wa text-white">
-            <MessageCircle size={19} aria-hidden="true" /> Pesan lewat WhatsApp
+          <Button
+            data-testid="checkout-wa-btn"
+            disabled={sending || checking}
+            onClick={checkout}
+            className="checkout-wa bg-wa text-white"
+          >
+            <MessageCircle size={19} aria-hidden="true" />{" "}
+            {sending ? "Memeriksa harga…" : "Pesan lewat WhatsApp"}
           </Button>
           <p className="checkout-summary-note">Admin akan mengonfirmasi pesanan lewat chat.</p>
         </aside>
