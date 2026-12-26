@@ -1,98 +1,106 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, ClipboardList, Download, MapPin, MessageCircle,
-  PackageCheck, Ticket, UserRound, X,
+  ArrowRight, ArrowUpRight, IdCard, MapPin, MessageCircle, Package, Smartphone,
 } from "lucide-react";
 import HeroCarousel from "@/components/HeroCarousel";
 import { STORE_INFO, api } from "@/lib/api";
-
-const highlights = [
-  [PackageCheck, "Stok dari toko fisik", "Pilih barang dari toko kami di Ambarawa."],
-  [Ticket, "Pakai kupon belanja", "Masukkan kode kupon di keranjang."],
-  [MessageCircle, "Pesan lewat WhatsApp", "Kirim daftar belanja ke admin toko."],
-];
+import "./Beranda3D.css";
 
 const shortcuts = [
-  [ClipboardList, "Cek pesanan", "Lacak status dengan kode pesanan.", "/cek-pesanan", "cek-pesanan-btn"],
-  [UserRound, "Akun member", "Cek saldo affiliate dan tukar hadiah.", "/member/login", "member-login-btn"],
-  [Download, "Aplikasi Android", "Unduh aplikasi Lawanglimo.", "/download", "download-btn"],
+  [Package, "Cek pesanan", "Lacak dengan kode pesanan", "/cek-pesanan", "cek-pesanan-btn"],
+  [IdCard, "Akun member", "Cek poin dan tukar hadiah", "/member", "member-login-btn"],
+  [Smartphone, "Aplikasi Android", "Unduh aplikasi Lawanglimo", "/download", "download-btn"],
 ];
 
+const wa = "https://wa.me/" + STORE_INFO.phone_wa;
+const defaultMap = { embed: STORE_INFO.maps_embed, link: STORE_INFO.maps_link };
+
+function mapsURL(value,embed) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    const google = /^(www\.|maps\.)?google\.(com|co\.id)$/.test(url.hostname);
+    if (embed) return google && /^\/maps\/embed(\/|$)/.test(url.pathname) ? url.href : null;
+    if (google || url.hostname === 'maps.app.goo.gl' || url.hostname === 'goo.gl') return url.href;
+  } catch { /* Pertahankan alamat bawaan bila URL tidak valid. */ }
+  return null;
+}
+
+function ChatLink({ children }) {
+  return (
+    <a className="chat" href={wa} target="_blank" rel="noreferrer">
+      <MessageCircle aria-hidden="true" />{children}
+    </a>
+  );
+}
+
 export default function HomePage() {
-  const [showMascot, setShowMascot] = useState(true);
-  const [maps, setMaps] = useState({ embed_url: STORE_INFO.maps_embed, link_url: STORE_INFO.maps_link });
+  const [maps, setMaps] = useState(defaultMap);
+  const [empty, setEmpty] = useState(false);
   useEffect(() => {
-    api.get("/maps").then(({ data }) => {
-      if (data?.embed_url) setMaps(data);
+    const controller = new AbortController();
+    api.get("/maps", { signal: controller.signal }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      setMaps({
+        embed: mapsURL(data?.embed_url, true) || defaultMap.embed,
+        link: mapsURL(data?.link_url, false) || defaultMap.link,
+      });
     }).catch(() => {});
+    return () => controller.abort();
   }, []);
 
   return (
-    <div data-testid="home-page" className="store-wrap store-home">
-      <HeroCarousel />
-      <section className="store-home-grid" aria-labelledby="home-title">
-        <div className="store-hero">
-          <a href="#lokasi" className="store-location"><MapPin size={16} aria-hidden="true" /> Toko di Ambarawa</a>
-          <h1 id="home-title">Kebutuhan harian <em>dan alat rumah tangga.</em></h1>
-          <p>Belanja langsung di toko atau pesan lewat WhatsApp. Gunakan kode affiliate untuk diskon 5% pada produk yang memenuhi syarat.</p>
-          <Link to="/shop" data-testid="belanja-sekarang-btn" className="store-hero-cta">
-            Belanja sekarang <ArrowRight size={18} aria-hidden="true" />
-          </Link>
+    <div className="ll3d ll3d-page" data-testid="home-page">
+      <section className="hero" aria-labelledby="home-title">
+        <div className={empty ? "wrap layout empty" : "wrap layout"}>
+          <div className="copy">
+            <a className="city" href="#lokasi"><MapPin aria-hidden="true" /> Ambarawa, Jawa Tengah</a>
+            <h1 id="home-title">Serba ada<br /><span>untuk <span className="underline">rumah.
+              <svg viewBox="0 0 260 20" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M4 15C60 1 173-5 245 9Q255 11 258 18C173 8 84 11 4 20Q-3 19 4 15Z"/>
+              </svg>
+            </span></span></h1>
+            <p>Temukan kebutuhan harian dan alat rumah tangga di Lawanglimo. Mampir ke toko atau pesan lewat WhatsApp.</p>
+            <div className="ctas">
+              <Link className="shop" to="/shop" data-testid="belanja-sekarang-btn">
+                Belanja sekarang <ArrowRight aria-hidden="true" />
+              </Link>
+              <ChatLink>Tanya toko</ChatLink>
+            </div>
+          </div>
+          <HeroCarousel onEmpty={setEmpty} />
         </div>
-        <nav className="store-shortcuts" aria-label="Akses cepat">
-          {shortcuts.map(([Icon, title, description, to, id]) => (
-            <Link key={to} to={to} className="store-shortcut" data-testid={id}>
-              <span className="store-icon"><Icon size={23} strokeWidth={1.7} aria-hidden="true" /></span>
-              <span><strong>{title}</strong><small>{description}</small></span>
-              <ArrowUpRight className="store-shortcut-arrow" size={18} aria-hidden="true" />
-            </Link>
-          ))}
-        </nav>
       </section>
 
-      <section className="store-benefits" aria-label="Cara belanja">
-        {highlights.map(([Icon, title, description]) => (
-          <div key={title}>
-            <Icon size={23} strokeWidth={1.7} aria-hidden="true" />
+      <nav className="wrap links" aria-label="Akses cepat">
+        {shortcuts.map(([Icon, title, description, to, id]) => (
+          <Link key={to} to={to} data-testid={id}>
+            <i><Icon aria-hidden="true" /></i>
             <span><strong>{title}</strong><small>{description}</small></span>
-          </div>
+            <ArrowUpRight aria-hidden="true" />
+          </Link>
         ))}
-      </section>
+      </nav>
 
-      <section id="lokasi" className="store-visit" aria-labelledby="location-title">
-        <div className="store-visit-copy">
-          <MapPin size={26} strokeWidth={1.7} aria-hidden="true" />
-          <h2 id="location-title">Mampir ke toko kami.</h2>
+      <section className="wrap visit" id="lokasi" aria-labelledby="visit-title">
+        <div className="visit-info">
+          <div className="city"><MapPin aria-hidden="true" /> Ambarawa, Jawa Tengah</div>
+          <h2 id="visit-title">Mampir ke toko kami.</h2>
           <p>Lihat barangnya langsung di Ambarawa atau tanyakan ketersediaan lewat WhatsApp.</p>
-          <div className="store-visit-actions">
-            <a href={maps.link_url || STORE_INFO.maps_link} target="_blank" rel="noreferrer"
-              data-testid="open-maps-btn" className="store-action">
-              Google Maps <ArrowUpRight size={16} aria-hidden="true" />
+          <div className="visit-actions">
+            <a className="shop" data-testid="open-maps-btn" href={maps.link} target="_blank" rel="noreferrer">
+              Google Maps <ArrowUpRight aria-hidden="true" />
             </a>
-            <a href={`https://wa.me/${STORE_INFO.phone_wa}`} target="_blank" rel="noreferrer" className="store-action">
-              WhatsApp <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
+            <ChatLink>WhatsApp</ChatLink>
           </div>
         </div>
-        <div data-testid="map-embed" className="store-map">
-          <iframe title="Lokasi Toko Lawanglimo" src={maps.embed_url} loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+        <div className="map" data-testid="map-embed">
+          <iframe title="Lokasi Toko Lawanglimo" src={maps.embed} loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
         </div>
       </section>
-
-      {showMascot && (
-        <div data-testid="floating-tiktok-mascot" className="store-mascot">
-          <a href="https://www.tiktok.com/@lawanglimo.shop?lang=en" target="_blank" rel="noreferrer"
-            aria-label="Tonton Lawanglimo the Series di TikTok">
-            <img src="/assets/bima-tiktok.png" alt="" />
-          </a>
-          <button type="button" data-testid="close-mascot-btn" className="store-mascot-close"
-            aria-label="Tutup maskot Lawanglimo Series" onClick={() => setShowMascot(false)}>
-            <X size={15} aria-hidden="true" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
