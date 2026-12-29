@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { memberApi } from "@/lib/memberApi";
 import { newId } from "@/lib/points";
 import { useCart } from "@/lib/cart";
+import { useReferral, useReferralDiscount } from "@/lib/referral";
 import { api, formatRupiah, resolveImageUrl, STORE_INFO } from "@/lib/api";
 import { cartLines, eligibleSubtotal, calcDiscount, describeCoupon } from "@/lib/discount";
 import { productPath } from "@/lib/seo";
@@ -58,8 +59,13 @@ export function DiscountRows({ appliedDiscount, discountInfo, discountAmount }) 
 
 export default function CartPage() {
   const { items, updateQty, removeItem, subtotal, clearCart, syncProducts } = useCart();
-  const [discountCode, setDiscountCode] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState(null); // aturan kupon dari server
+  const { code: incomingCode, clear: clearReferral } = useReferral();
+  const [manualCode, setDiscountCode] = useState("");
+  const [manualRule, setAppliedDiscount] = useState(null);
+  const referral = manualCode || manualRule ? "" : incomingCode;
+  const automatic = useReferralDiscount(referral, items);
+  const discountCode = manualCode || referral;
+  const appliedDiscount = manualRule || automatic.rule;
   const [checking, setChecking] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("pickup"); // "pickup" atau "delivery"
   const [memberName, setMemberName] = useState("");
@@ -114,11 +120,11 @@ export default function CartPage() {
   const eligible = eligibleSubtotal(items);
   const discountInfo = calcDiscount(appliedDiscount, eligible);
   useEffect(() => {
-    if (appliedDiscount && discountInfo.amount === 0) {
+    if (manualRule && discountInfo.amount === 0) {
       setAppliedDiscount(null);
       setWarning(eligible ? discountInfo.reason || "Potongan belum mencapai Rp1. Kode dilepas." : "");
     }
-  }, [appliedDiscount, discountInfo.amount, discountInfo.reason, eligible]);
+  }, [manualRule, discountInfo.amount, discountInfo.reason, eligible]);
   const matchesCart = (q) =>
     q.items.length === items.length &&
     q.subtotal === subtotal &&
@@ -136,13 +142,14 @@ export default function CartPage() {
       typeof reason === "string" ? reason : "Gagal memeriksa keranjang. Periksa koneksi dan coba lagi.",
     );
     setAppliedDiscount(null);
+    if (referral) automatic.retry();
     syncCart().catch(() => {});
   };
   const discountAmount = discountInfo.amount;
   const total = Math.max(0, subtotal - discountAmount);
 
   const applyDiscount = async () => {
-    if (!discountCode.trim() || appliedDiscount || checking || !eligible) return;
+    if (referral || !discountCode.trim() || appliedDiscount || checking || !eligible) return;
     setWarning("");
     setChecking(true);
     try {
@@ -166,6 +173,8 @@ export default function CartPage() {
   };
 
   const removeDiscount = () => {
+    clearReferral();
+    setWarning("");
     setAppliedDiscount(null);
     setDiscountCode("");
   };
@@ -203,7 +212,7 @@ export default function CartPage() {
   };
 
   const checkout = async () => {
-    if (sending || checking) return;
+    if (sending || checking || automatic.pending) return;
     if (items.length === 0) return;
     if (deliveryMethod === "delivery" && (!customerName.trim() || !address.trim())) {
       toast.error("Isi nama dan alamat pengiriman dulu");
@@ -227,11 +236,13 @@ export default function CartPage() {
       if (!matchesCart(q) || q.total !== total || JSON.stringify(q.rule) !== JSON.stringify(appliedDiscount)) {
         await syncCart();
         setAppliedDiscount(null);
+        if (referral) automatic.retry();
         setWarning("Harga atau aturan berubah. Periksa lagi sebelum mengirim.");
         lastDraft.current = null;
         return;
       }
       const url = `https://wa.me/${STORE_INFO.phone_wa}?text=${encodeURIComponent(buildWaMessage(reference))}`;
+      clearReferral();
       window.location.assign(url);
     } catch (err) {
       lastDraft.current = null;
@@ -253,6 +264,11 @@ export default function CartPage() {
             <ShoppingBag size={25} aria-hidden="true" />
           </span>
           <h1>Keranjang masih kosong</h1>
+          {referral && (
+            <p>Kode referral <strong>{referral}</strong> akan dicek setelah kamu menambahkan produk.{" "}
+              <button type="button" className="underline" onClick={removeDiscount}>Hapus kode</button>
+            </p>
+          )}
           <p>Pilih barang di katalog untuk mulai belanja.</p>
           <Button asChild className="bg-brand hover:bg-brand-hover text-white">
             <Link to="/shop" data-testid="empty-cart-shop-btn">
@@ -480,16 +496,17 @@ export default function CartPage() {
               placeholder="Masukkan kode"
               value={discountCode}
               onChange={(e) => {
+                if (incomingCode) clearReferral();
                 setWarning("");
                 setDiscountCode(e.target.value.toUpperCase());
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") applyDiscount();
               }}
-              disabled={!!appliedDiscount || checking || !eligible || sending}
+              disabled={!!appliedDiscount || !!referral || checking || !eligible || sending}
               maxLength={100}
             />
-            {appliedDiscount ? (
+            {appliedDiscount || referral ? (
               <Button
                 data-testid="remove-discount-btn"
                 onClick={removeDiscount}
@@ -510,9 +527,26 @@ export default function CartPage() {
             )}
           </div>
 
+          {referral && eligible > 0 && (
+            <div role="status" data-testid="referral-status"
+              className="mt-2 text-sm rounded-lg bg-accent text-accent-foreground p-3">
+              {automatic.pending ? "Memeriksa kode referral…" : automatic.error ? (
+                <>
+                  <p>{automatic.error}</p>
+                  <p className="mt-1">Coba lagi, pilih kode lain, atau lanjutkan tanpa diskon.</p>
+                  <button type="button" className="mt-2 font-semibold underline underline-offset-4"
+                    onClick={() => { setWarning(""); automatic.retry(); }}>Cek lagi</button>
+                </>
+              ) : (
+                <>Kode referral <strong>{referral}</strong> otomatis dipakai. Kamu hemat <strong>{formatRupiah(discountAmount)}</strong>.</>
+              )}
+            </div>
+          )}
           <p className="mt-2 text-xs text-muted-foreground" data-testid="code-rule">
             {!eligible
               ? "Semua barang di keranjang ini tidak bisa didiskon pakai kode. Kamu tetap bisa memesan."
+              : referral && !appliedDiscount
+                ? "Kamu bisa menghapus kode referral untuk memilih kupon lain."
               : appliedDiscount
                 ? "Hapus kode ini untuk menggunakan kode lain."
                 : "Pilih satu kode per pesanan. Kupon toko dan affiliate tidak bisa digabung."}
@@ -547,12 +581,13 @@ export default function CartPage() {
 
           <Button
             data-testid="checkout-wa-btn"
-            disabled={sending || checking}
+            disabled={sending || checking || automatic.pending}
             onClick={checkout}
             className="checkout-wa bg-wa text-white"
           >
             <MessageCircle size={19} aria-hidden="true" />{" "}
-            {sending ? "Memeriksa harga…" : "Pesan lewat WhatsApp"}
+            {sending ? "Memeriksa harga…" : automatic.pending ? "Memeriksa kode…" :
+              automatic.error ? "Pesan tanpa diskon" : "Pesan lewat WhatsApp"}
           </Button>
           <p className="checkout-summary-note">Admin akan mengonfirmasi pesanan lewat chat.</p>
         </aside>

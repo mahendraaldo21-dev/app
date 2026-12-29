@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { memberApi } from "@/lib/memberApi";
 import { formatRupiah, STORE_INFO } from "@/lib/api";
 import { describeCoupon } from "@/lib/discount";
+import { normalizeReferral, referralLink } from "@/lib/referral";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,15 +17,20 @@ import {
 } from "@/components/ui/dialog";
 import { RewardIcon } from "@/components/RewardsManager";
 import { dateText, targets, pointCard, newId, pointsText, errorText } from "@/lib/points";
-import { Gift, RefreshCw, Copy, LogOut, MessageCircle, KeyRound } from "lucide-react";
+import { Gift, RefreshCw, Copy, Link2, LogOut, MessageCircle, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 
 export function buildShareMessage(data, origin) {
-  const code = data.member.referral_code;
-  let text = `Belanja alat rumah tangga di ${STORE_INFO.name}! Pakai kode ${code} di keranjang untuk diskon ${describeCoupon(data.coupon)}`;
+  const code = normalizeReferral(data.member.referral_code);
+  const link = referralLink(origin, code);
+  if (!code || !data.coupon.active) return referralLink(origin, "");
   const min = Number(data.coupon.min_purchase) || 0;
-  if (min > 0) text += ` (minimal belanja ${formatRupiah(min)})`;
-  return `${text} tanpa batas potongan untuk produk yang memenuhi syarat. Pilih satu kode saja.\n${origin}/shop`;
+  return [
+    `Yuk, belanja di ${STORE_INFO.name}! Dapatkan diskon ${describeCoupon(data.coupon)} untuk produk yang memenuhi syarat.`,
+    min > 0 && `Minimal belanja ${formatRupiah(min)} untuk produk yang bisa didiskon.`,
+    `Buka link ini agar kode referral ${code} otomatis dipakai di keranjang.`,
+    link,
+  ].filter(Boolean).join("\n");
 }
 
 function Exchange({ reward, onDone }) {
@@ -101,10 +107,11 @@ function Exchange({ reward, onDone }) {
   );
 }
 
-export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopyMessage, onRefresh }) {
+export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopyMessage, onCopyLink, onRefresh }) {
   const { member, coupon, stats, orders, ledger, redemptions = [], rewards = [] } = data;
   const [reward, setReward] = useState(null);
   const shareMessage = buildShareMessage(data, origin);
+  const shareLink = referralLink(origin, member.referral_code);
   const next = rewards.find((item) => item.remaining !== 0 && item.cost > stats.balance);
   return (
     <div
@@ -157,7 +164,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
         </div>
       </section>
       <AffiliateWallet data={data} onRefresh={onRefresh}>
-        {coupon.active && coupon.discount_percent > 0 && (
+        {coupon.active && coupon.discount_percent > 0 && normalizeReferral(member.referral_code) && (
           <section className="border-t pt-4">
             <h2 className="font-semibold text-xl">Kode affiliate · {member.referral_code}</h2>
             <p className="text-sm mt-1 text-muted-foreground">
@@ -165,6 +172,23 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
               dari nilai barang yang memenuhi syarat setelah diskon saat pesanan selesai.
               {coupon.min_purchase > 0 && " Minimal belanja " + formatRupiah(coupon.min_purchase) + "."}
             </p>
+            <div className="mt-4 rounded-xl border bg-accent p-4">
+              <label htmlFor="referral-url" className="flex items-center gap-2 text-sm font-semibold">
+                <Link2 size={16} aria-hidden="true" /> Link referral kamu
+              </label>
+              <p className="mt-1 mb-3 text-sm text-muted-foreground">
+                Pembeli yang membuka link ini otomatis memakai kodemu di keranjang jika syarat diskon terpenuhi.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input id="referral-url" data-testid="referral-url" readOnly value={shareLink}
+                  className="min-w-0 sm:flex-1 bg-background text-sm select-all"
+                  onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} />
+                <Button type="button" data-testid="copy-referral-link"
+                  onClick={() => (onCopyLink || onCopyCode)(shareLink)}>
+                  <Copy /> Salin link
+                </Button>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2 mt-4">
               <Button variant="outline" onClick={() => onCopyCode(member.referral_code)}>
                 <Copy />
@@ -180,7 +204,7 @@ export function MemberDashboardView({ data, origin, onLogout, onCopyCode, onCopy
                   rel="noreferrer"
                 >
                   <MessageCircle />
-                  Bagikan kupon
+                  Bagikan via WhatsApp
                 </a>
               </Button>
             </div>
@@ -494,6 +518,7 @@ export default function MemberDashboardPage() {
         onRefresh={load}
         onCopyCode={(c) => copyText(c, "Disalin")}
         onCopyMessage={(m) => copyText(m, "Pesan ajakan disalin")}
+        onCopyLink={(url) => copyText(url, "Link referral disalin")}
       />
       <PasswordForm />
       <div className="pb-10" />
